@@ -35,6 +35,7 @@ enum GitParse {
 /// Incremental parser for `git status --porcelain=v1 -z --branch`: feed NUL-separated entries one at a time.
 struct StatusParser {
     private(set) var result = RepoStatus()
+    var maxEntries = Int.max
     private var first = true
     private var renameOf: (x: Character, y: Character, path: String)?
 
@@ -74,11 +75,19 @@ struct StatusParser {
     }
 
     private mutating func emit(x: Character, y: Character, path: String, old: String?) {
-        if x == "?" && y == "?" { result.changes.append(.init(path: path, oldPath: nil, kind: .untracked, staged: false)); return }
+        if x == "?" && y == "?" { add(.init(path: path, oldPath: nil, kind: .untracked, staged: false)); return }
         let conflict = x == "U" || y == "U" || (x == "A" && y == "A") || (x == "D" && y == "D")
-        if conflict { result.changes.append(.init(path: path, oldPath: nil, kind: .conflicted, staged: false)); return }
-        if x != " " { result.changes.append(.init(path: path, oldPath: old, kind: ChangeKind(rawValue: String(x)) ?? .unknown, staged: true)) }
-        if y != " " { result.changes.append(.init(path: path, oldPath: old, kind: ChangeKind(rawValue: String(y)) ?? .unknown, staged: false)) }
+        if conflict { add(.init(path: path, oldPath: nil, kind: .conflicted, staged: false)); return }
+        if x != " " { add(.init(path: path, oldPath: old, kind: ChangeKind(rawValue: String(x)) ?? .unknown, staged: true)) }
+        if y != " " { add(.init(path: path, oldPath: old, kind: ChangeKind(rawValue: String(y)) ?? .unknown, staged: false)) }
+    }
+
+    /// Counts every change but keeps at most `maxEntries` (conflicts are always kept), so a fresh
+    /// 300k-file project costs a few counters instead of 300k list rows.
+    private mutating func add(_ c: FileChange) {
+        if c.staged { result.stagedTotal += 1 } else { result.unstagedTotal += 1 }
+        if c.kind == .conflicted { result.conflictedTotal += 1 }
+        if result.changes.count < maxEntries || c.kind == .conflicted { result.changes.append(c) }
     }
 }
 

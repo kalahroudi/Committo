@@ -31,8 +31,10 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
     }
 
     // MARK: Reading
-    public func status() async throws -> RepoStatus {
+    /// Working-copy status. At most `maxEntries` changes are kept (totals are always exact).
+    public func status(maxEntries: Int = 5_000) async throws -> RepoStatus {
         var parser = StatusParser()
+        parser.maxEntries = maxEntries
         for try await entry in gitRecords(["status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"], separator: 0) {
             parser.feed(String(decoding: entry, as: UTF8.self))
         }

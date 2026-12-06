@@ -29,10 +29,18 @@ public struct RepoStatus: Sendable {
     public var upstream: String?
     public var ahead = 0
     public var behind = 0
+    /// The changes kept for display; may be a prefix when the working copy is huge (see `isTruncated`).
     public var changes: [FileChange] = []
+    /// Totals over every change git reported, including those not kept in `changes`.
+    public var stagedTotal = 0
+    public var unstagedTotal = 0
+    public var conflictedTotal = 0
     public var staged: [FileChange] { changes.filter(\.staged) }
     public var unstaged: [FileChange] { changes.filter { !$0.staged } }
-    public var isClean: Bool { changes.isEmpty }
+    public var totalCount: Int { stagedTotal + unstagedTotal }
+    public var isTruncated: Bool { changes.count < totalCount }
+    public var hasConflicts: Bool { conflictedTotal > 0 }
+    public var isClean: Bool { totalCount == 0 && changes.isEmpty }
     public init() {}
 }
 
