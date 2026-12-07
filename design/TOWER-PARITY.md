@@ -41,7 +41,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 | Cherry-pick / revert | ✓ | ✅ | — | Multi-commit selection (P2) |
 | Reset | ✓ | ✅ soft/mixed/hard with plain wording | — | — |
 | Undo | ✓ (⌘Z) | ✅ ⌥⌘Z (plain ⌘Z stays text undo) | — | Undo for more than the last history change (P1) |
-| Stash | ✓ | 🟡 save/apply/pop/drop | P1 | Stash with message, partial stash, view stash diff |
+| Stash | ✓ | ✅ sheet (message, untracked, keep index, only selected files); list with branch/date/file count; diff incl. untracked; apply/pop/to new branch/drop; conflicts go to Changes | — | Stash individual hunks (P2) |
 | Tags | ✓ | ✅ create (named), push, delete | — | Annotated tag message field (P2) |
 | Reflog | ✓ | ✅ Time Machine | — | — |
 | Submodules | ✓ | 🟡 clone and update in engine | P1 | Submodule list with update/open |
@@ -60,7 +60,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 1. ~~**History paging and filters** (P0)~~: done (`HistoryStore`, `CommitGraph.Layout`, `GitRepository.history`).
 2. **File history and blame sheet** (P1): engine exists.
 3. ~~**Push options** (P1)~~: done — push sheet, force-with-lease with loss preview, lease offers after rebase and rejected pushes, pull strategies and per-repo default.
-4. **Stash with message, stash diff, partial stash** (P1).
+4. ~~**Stash with message, stash diff, partial stash** (P1).~~ Done.
 5. **Commit composer extras** (P1): templates, co-authors, message history.
 6. **Merge preview** (P1): mock 3b exists; runs `merge-tree` without touching the work tree.
 7. **Repo groups and pinning** (P2), multiple windows (P2).

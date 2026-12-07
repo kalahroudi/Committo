@@ -46,6 +46,7 @@ final class AppModel {
     var statusVersion = 0
     var showPalette = false
     var showClone = false
+    var showStash = false
     var showRepoSwitcher = false
     /// Folder waiting to be set up as a repository (Add Project sheet).
     var addProject: IdentifiableURL?

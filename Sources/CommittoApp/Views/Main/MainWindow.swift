@@ -19,6 +19,7 @@ struct MainWindow: View {
         }
         .sheet(isPresented: $model.showPalette) { CommandPalette() }
         .sheet(isPresented: $model.showClone) { CloneSheet() }
+        .sheet(isPresented: $model.showStash) { StashSheet() }
         .sheet(item: $model.addProject) { AddProjectSheet(folder: $0.url) }
         .sheet(item: $model.pushRequest) { PushSheet(request: $0) }
         .background { PaneShortcuts() }
@@ -57,9 +58,7 @@ struct MainWindow: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             ActionButton(title: "Stash", symbol: "tray.and.arrow.down", key: "stash",
-                         help: "Stash all changes, including new files", enabled: !model.status.isClean, showTitle: false) {
-                model.perform("Stashing", key: "stash", success: "Changes stashed") { try await $0.stashPush() }
-            }
+                         help: "Stash changes: message, new files, only some files…", enabled: !model.status.isClean, showTitle: false) { model.showStash = true }
             ActionButton(title: "Undo", symbol: "arrow.uturn.backward", key: "undo", help: "Undo the last change to history (⌥⌘Z)", showTitle: false) { model.undo() }
             ActionButton(title: "Command Palette", symbol: "command", key: "palette", help: "Do anything by typing (⌘K)", showTitle: false) { model.showPalette = true }
         }
@@ -323,7 +322,8 @@ struct CommandPalette: View {
             .init(title: "Push with lease…", symbol: "exclamationmark.arrow.triangle.2.circlepath", key: "push") { $0.showPushOptions(lease: true) },
             .init(title: "Undo last action", symbol: "arrow.uturn.backward", hint: "⌥⌘Z", key: "undo") { $0.undo() },
             .init(title: "Stage all changes", symbol: "plus.circle", key: "stage-all") { $0.stageAllWithProgress() },
-            .init(title: "Stash changes", symbol: "tray.and.arrow.down", key: "stash") { $0.perform("Stashing", key: "stash", success: "Changes stashed") { try await $0.stashPush() } },
+            .init(title: "Stash changes…", symbol: "tray.and.arrow.down", key: "stash") { $0.showStash = true },
+            .init(title: "Stash everything now", symbol: "tray.and.arrow.down.fill", key: "stash") { $0.saveStash() },
             .init(title: "Open repository…", symbol: "folder", hint: "⌘O") { $0.pickFolderAndOpen() },
             .init(title: "Switch repository…", symbol: "shippingbox", hint: "⇧⌘O") { $0.showRepoSwitcher = true },
             .init(title: "Clone repository…", symbol: "square.and.arrow.down") { $0.showClone = true },
@@ -344,6 +344,10 @@ struct CommandPalette: View {
         }
         a += model.branches.filter { !$0.isRemote && !$0.isCurrent }.map { b in
             PaletteAction(title: "Switch to \(b.name)", symbol: "arrow.triangle.branch", key: "checkout") { m in m.perform("Switching to \(b.name)", key: "checkout", success: "On \(b.name)") { try await $0.checkout(b.name) } }
+        }
+        for st in model.stashes.prefix(10) {
+            a.append(PaletteAction(title: "Pop stash “\(st.message)”", symbol: "tray.and.arrow.up.fill", key: model.stashKey(st)) { $0.applyStash(st, pop: true) })
+            a.append(PaletteAction(title: "Apply stash “\(st.message)”", symbol: "tray.and.arrow.up", key: model.stashKey(st)) { $0.applyStash(st, pop: false) })
         }
         a += model.recents.map { s in PaletteAction(title: "Open \(s.repo.name)", symbol: "shippingbox") { m in Task { await m.open(s.repo.url) } } }
         return q.isEmpty ? a : a.filter { $0.title.localizedCaseInsensitiveContains(q) || fuzzy(q, $0.title) }

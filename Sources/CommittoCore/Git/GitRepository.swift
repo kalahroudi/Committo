@@ -123,10 +123,6 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
         return FileDiff(path: path, hunks: [DiffHunk(id: 0, header: "@@ new file @@", lines: dl, patch: "")], isBinary: false, header: "", isTruncated: cut)
     }
 
-    public func stashes() async throws -> [Stash] {
-        try await git(["stash", "list", "--format=%gd%x1f%gs"]).split(separator: "\n").compactMap {
-            let f = $0.components(separatedBy: GitParse.us); return f.count == 2 ? Stash(ref: f[0], message: f[1]) : nil }
-    }
     public func tags() async throws -> [Tag] {
         try await git(["for-each-ref", "--sort=-creatordate", "--format=%(refname:short)%1f%(objectname:short)%1f%(creatordate:unix)", "refs/tags"]).split(separator: "\n").compactMap {
             let f = $0.components(separatedBy: GitParse.us); return f.count == 3 ? Tag(name: f[0], hash: f[1], date: Date(timeIntervalSince1970: TimeInterval(f[2]) ?? 0)) : nil }
@@ -225,12 +221,6 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
     public func cherryPick(_ hash: String) async throws { try await git(["cherry-pick", hash]) }
     public func revert(_ hash: String) async throws { try await git(["revert", "--no-edit", hash]) }
     public func reset(_ ref: String, hard: Bool = false) async throws { try await git(["reset", hard ? "--hard" : "--mixed", ref]) }
-    public func stashPush(message: String? = nil, includeUntracked: Bool = true) async throws {
-        try await git(["stash", "push"] + (includeUntracked ? ["-u"] : []) + (message.map { ["-m", $0] } ?? []))
-    }
-    public func stashPop(_ ref: String = "stash@{0}") async throws { try await git(["stash", "pop", ref]) }
-    public func stashApply(_ ref: String) async throws { try await git(["stash", "apply", ref]) }
-    public func stashDrop(_ ref: String) async throws { try await git(["stash", "drop", ref]) }
     public func tag(_ name: String, at ref: String = "HEAD", message: String? = nil) async throws {
         try await git(message.map { ["tag", "-a", name, "-m", $0, ref] } ?? ["tag", name, ref])
     }
