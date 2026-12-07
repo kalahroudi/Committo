@@ -29,6 +29,7 @@ private final class Capture: Sendable {
         }
     }
     var strings: (String, String) { buffers.withLock { (String(decoding: $0.out, as: UTF8.self), String(decoding: $0.err, as: UTF8.self)) } }
+    var bytes: (Data, String) { buffers.withLock { ($0.out, String(decoding: $0.err, as: UTF8.self)) } }
 }
 
 public enum Shell {
@@ -94,6 +95,27 @@ public enum Shell {
         let r = try await run(exe, args, cwd: cwd, env: env, stdin: stdin, timeout: timeout, maxOutput: maxOutput)
         guard r.ok else { throw ShellError(command: ([exe] + args).joined(separator: " "), result: r) }
         return r.stdout
+    }
+
+    /// Runs a command and returns its stdout as raw bytes (for binary blobs). Throws `ShellError` on a non-zero exit
+    /// and `ShellFailure.outputLimit` past `maxOutput`.
+    public static func data(_ exe: String, _ args: [String], cwd: URL? = nil, env: [String: String] = [:],
+                            maxOutput: Int = 64 << 20) async throws -> Data {
+        let path = try resolve(exe)
+        let cap = Capture(limit: maxOutput)
+        let exit = try await ProcessSupervisor.shared.execute(
+            path: path, args: args, cwd: cwd, env: environment(env), stdin: nil,
+            mergeStderr: false, timeout: nil) { cap.append($0, stderr: $1) }
+        let command = ([exe] + args).joined(separator: " ")
+        switch exit.reason {
+        case .cancelled: throw CancellationError()
+        case .timedOut: throw ShellFailure.timedOut(command: command, seconds: 0)
+        case .outputLimit: throw ShellFailure.outputLimit(command: command, bytes: maxOutput)
+        case .none:
+            let (o, e) = cap.bytes
+            guard exit.status == 0 else { throw ShellError(command: command, result: ShellResult(status: exit.status, stdout: "", stderr: e)) }
+            return o
+        }
     }
 
     /// Streams stdout and stderr (merged) line by line without buffering the output.

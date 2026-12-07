@@ -2,8 +2,8 @@ import Foundation
 
 /// What the History pane shows. Every field is applied by `git log` itself, so filters cover the
 /// whole history rather than only the commits already loaded.
-public struct HistoryFilter: Hashable, Sendable {
-    public enum Scope: Hashable, Sendable {
+public struct HistoryFilter: Hashable, Sendable, Codable {
+    public enum Scope: Hashable, Sendable, Codable {
         /// Every branch, remote branch and tag (`--all`).
         case all
         /// What `HEAD` can reach.
@@ -18,9 +18,47 @@ public struct HistoryFilter: Hashable, Sendable {
     public var author = ""
     /// A file or folder, relative to the repository root.
     public var path = ""
+    /// Text searched in the changes themselves (pickaxe), not the messages.
+    public var content = ""
+    public var contentMode: ContentMode = .occurrences
 
-    public init(scope: Scope = .all, search: String = "", author: String = "", path: String = "") {
+    /// How `content` is matched against what each commit changed.
+    public enum ContentMode: String, Hashable, Sendable, Codable, CaseIterable {
+        /// `git log -S`: commits that add or remove an occurrence of the exact text (where it appeared or disappeared).
+        case occurrences
+        /// `git log -G`: commits whose added or removed lines match the regular expression.
+        case regex
+    }
+
+    public init(scope: Scope = .all, search: String = "", author: String = "", path: String = "",
+                content: String = "", contentMode: ContentMode = .occurrences) {
         self.scope = scope; self.search = search; self.author = author; self.path = path
+        self.content = content; self.contentMode = contentMode
+    }
+
+    enum CodingKeys: String, CodingKey { case scope, search, author, path, content, contentMode }
+    /// Every field is optional when decoding, so filters saved by an older version still load.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        scope = (try? c.decodeIfPresent(Scope.self, forKey: .scope)) ?? .all
+        search = (try? c.decodeIfPresent(String.self, forKey: .search)) ?? ""
+        author = (try? c.decodeIfPresent(String.self, forKey: .author)) ?? ""
+        path = (try? c.decodeIfPresent(String.self, forKey: .path)) ?? ""
+        content = (try? c.decodeIfPresent(String.self, forKey: .content)) ?? ""
+        contentMode = (try? c.decodeIfPresent(ContentMode.self, forKey: .contentMode)) ?? .occurrences
+    }
+
+    /// The filter with a branch scope that no longer exists put back to all branches (after a delete or rename).
+    public func resolved(knownRefs: Set<String>) -> HistoryFilter {
+        var f = self
+        if case .ref(let r) = scope, !knownRefs.contains(r) { f.scope = .all }
+        return f
+    }
+
+    /// A problem with the content search, e.g. a regular expression git would reject; nil when it can run.
+    public var contentProblem: String? {
+        guard contentMode == .regex, let c = Self.clean(content) else { return nil }
+        return (try? NSRegularExpression(pattern: c)) == nil ? "Not a valid regular expression" : nil
     }
 
     static func clean(_ s: String) -> String? {
@@ -28,7 +66,9 @@ public struct HistoryFilter: Hashable, Sendable {
         return t.isEmpty ? nil : t
     }
     /// True when no field hides commits, so every parent of a listed commit is listed too and the graph is whole.
-    public var showsGraph: Bool { Self.clean(search) == nil && Self.clean(author) == nil && Self.clean(path) == nil }
+    public var showsGraph: Bool {
+        Self.clean(search) == nil && Self.clean(author) == nil && Self.clean(path) == nil && Self.clean(content) == nil
+    }
     public var isDefault: Bool { self == HistoryFilter() }
 
     /// A search that could be an abbreviated or full commit hash.
@@ -36,6 +76,35 @@ public struct HistoryFilter: Hashable, Sendable {
         guard let s = Self.clean(search)?.lowercased(), (4...64).contains(s.count), s.allSatisfy(\.isHexDigit) else { return nil }
         return s
     }
+}
+
+/// The History filter last used in each repository, so reopening a repository shows the same view.
+/// A plain value: the app keeps its `encoded()` form in user defaults. The oldest entries go past `limit`.
+public struct HistoryFilterMemory: Sendable, Codable, Equatable {
+    struct Entry: Sendable, Codable, Equatable { var filter: HistoryFilter; var used: Date }
+    private var entries: [String: Entry] = [:]
+    public var limit = 200
+
+    public init() {}
+    /// Decodes a saved memory; anything unreadable starts empty rather than failing.
+    public init(data: Data?) {
+        if let data, let m = try? JSONDecoder().decode(HistoryFilterMemory.self, from: data) { self = m }
+    }
+    public func encoded() -> Data { (try? JSONEncoder().encode(self)) ?? Data() }
+
+    public var count: Int { entries.count }
+    /// The saved filter for the repository at `repoPath`, or the default.
+    public func filter(for repoPath: String) -> HistoryFilter { entries[repoPath]?.filter ?? HistoryFilter() }
+
+    /// Saves `filter` for the repository; the default filter is not stored.
+    public mutating func remember(_ filter: HistoryFilter, for repoPath: String, now: Date = Date()) {
+        if filter.isDefault { entries[repoPath] = nil; return }
+        entries[repoPath] = Entry(filter: filter, used: now)
+        if entries.count > limit {
+            for (k, _) in entries.sorted(by: { $0.value.used < $1.value.used }).prefix(entries.count - limit) { entries[k] = nil }
+        }
+    }
+    public mutating func forget(_ repoPath: String) { entries[repoPath] = nil }
 }
 
 /// One page of history: the commits to show, where the next page starts, and whether there is one.
@@ -95,8 +164,9 @@ extension GitRepository {
             follow = FileManager.default.fileExists(atPath: url.appendingPathComponent(path).path, isDirectory: &isDir) && !isDir.boolValue
         }
         let search = HistoryFilter.clean(filter.search)
+        let content = HistoryFilter.clean(filter.content).map { (text: $0, regex: filter.contentMode == .regex) }
         let commits = try await log(limit: limit, skip: skip, all: ref == nil, path: path, follow: follow, ref: ref,
-                                    search: search, author: HistoryFilter.clean(filter.author))
+                                    search: search, author: HistoryFilter.clean(filter.author), content: content)
         var out = commits
         if skip == 0, let h = filter.hashCandidate, let hit = try? await commit(matching: h), !out.contains(where: { $0.hash == hit.hash }) {
             out.insert(hit, at: 0)
