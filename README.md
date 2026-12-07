@@ -42,10 +42,10 @@ Ground rules
 - Shell out to the system `git`; do not reimplement git.
 - Work in small PRs against `main`. `main` is protected: open a PR, wait for CI (core-linux, app-macos), sign commits.
 
-Current state: M0, M1 and M1.5 (daily driver to replace Tower) are done: the app builds, launches and is used daily;
-Core has 228 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
-(`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Next is M2: the built-in
-3-way merge tool (SPEC section 5). Run Scripts/ci-local.sh before pushing.
+Current state: M0, M1, M1.5 (daily driver to replace Tower) and M2 (built-in 3-way merge editor) are done: the app builds, launches and is used daily;
+Core has 261 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
+(`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Next is merge preview UI and M3:
+PRs/issues with gates (SPEC section 7). Run Scripts/ci-local.sh before pushing.
 
 Then proceed M2 to M6 in order. After each milestone update the status table in README.md and add tests for any
 logic that does not need a UI. Ask before changing anything under design/SPEC.md sections 1 and 11.
@@ -120,7 +120,7 @@ A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, b
 ```sh
 (cd engine && cargo build --release)   # optional Rust engine for large projects; the app finds it in engine/target in dev
 swift build            # core + CLI on Linux or macOS; app target on macOS only
-swift test             # 228 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
+swift test             # 261 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
 Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the icon)
 ```
 
@@ -130,8 +130,8 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 
 | Area | State |
 |---|---|
-| Milestones | **M0, M1, M1.5 done.** Next: M2 built-in 3-way merge tool, then M3–M6 ([SPEC §14](design/SPEC.md)) |
-| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 228 tests |
+| Milestones | **M0, M1, M1.5, M2 done.** Next: merge preview screen, then M3–M6 ([SPEC §14](design/SPEC.md)) |
+| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 261 tests |
 | SecurityCage installer (pin, verify, self-test, update, rollback), scan, MCP tools | **Compiled and tested live** against github.com/kalahroudi/securitycage; UI is mock only |
 | SwiftUI app, status item, icon script | **Builds, launches and is used daily on macOS** (`Scripts/bundle.sh` → `dist/Committo.app`) |
 | `CIServer` (Network.framework) | Compiles; untested |
@@ -145,7 +145,7 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 | Stash sheet (message, untracked, keep index, only some files), stash diff, apply / pop / to new branch / drop | **Built and tested** |
 | Fork and sync with upstream | **Built and tested**: Fork sheet (fork → clone → add upstream), Add upstream, Sync with upstream (preview, fast-forward / rebase / merge / reset, backup ref, leased push); verified by hand against local repos |
 | M1 quality: batched Agent Lens scan, checked `Sendable` everywhere in Core, undo-equality property tests, catalog coverage check | **Done**; `CatalogCoverageTests` prints the catalog rows still not built |
-| Built-in 3-way merge editor (M2) | Not started: conflicts resolve with mine/theirs, mark resolved, or an external merge tool |
+| Built-in 3-way merge editor (M2) | **Built and tested**: base/mine/theirs read from index stages; diff3 regions with per-hunk mine / theirs / both (either order) / base / edit; whole-file editing; save refuses markers and stages; undo puts the exact conflict back (stages and working file); delete/modify, add/add, binary and >4 MB files handled; AI suggestion per hunk (shows what is sent on first use, applies only on click); `merge-tree` preview matches real merge, squash and rebase (screen not built yet). External merge tool kept as an option |
 | Git-flow, GPG UI, submodule UI, branch comparison | Engine has some (submodules, patch export, worktrees); UI not built |
 | Advanced workflows: stacked branches, automatic branch cleanup, PR-based merge detection, self-hosted provider presets | Not started |
 | Agent CLI flags (Codex, Gemini, Aider, Command Code, dsh) | Defaults are best guesses — verify with each tool's `--help` |
@@ -154,8 +154,8 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 ## Git feature coverage
 
 Done/partial: clone & accounts (clone options: branch, depth, sparse, LFS modes, submodules with per-item results), status w/ diffs, hunk and line-level staging, SSH commit signing with verified badges, commit/amend, AI commit messages, discard, ignore, stash, branches/tags/remotes, merge/rebase/cherry-pick/revert, force-with-lease, history search, undo, reflog, worktrees, submodules (engine), dark mode, command-line tool, PRs (GitHub/GitLab).
-Also done: conflict resolution (ours/theirs/mark resolved/merge tool, Continue/Skip/Abort), interactive rebase UI, large-project setup with the Rust engine, history paging and filters, file history and blame, push options and force-with-lease UI, stash with message / partial stash / stash diff, fork and sync UI.
-Missing: built-in 3-way merge editor (M2), git-flow, LFS size prompt and install offer, profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
+Also done: conflict resolution (built-in 3-way merge editor, ours/theirs/mark resolved/undo resolution/external merge tool, Continue/Skip/Abort), interactive rebase UI, large-project setup with the Rust engine, history paging and filters, file history and blame, push options and force-with-lease UI, stash with message / partial stash / stash diff, fork and sync UI.
+Missing: git-flow, LFS size prompt and install offer, profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
 
 ## Share the mockup (GitHub Pages)
 

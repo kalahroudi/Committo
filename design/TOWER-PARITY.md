@@ -32,6 +32,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 - **Rewriting and recovery:**
   - Interactive rebase sheet.
   - Conflict banner with Continue / Skip / Abort; use mine / theirs; mark resolved.
+  - Built-in 3-way merge editor (M2): mine | result | theirs with base on demand, per-hunk choices, edit the result, AI suggestion, undo resolution.
   - Reset soft / mixed / hard; undo (⌥⌘Z); reflog Time Machine.
 
 ## Where Committo is already ahead
@@ -65,7 +66,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | File history / blame | ✅ | Blame ignoring whitespace/moves (`-w -M -C`) | P2 |
 | Branches | ✅ create/switch/rename/delete, remote tracking | Switch with carry/stash/discard choice; detached-HEAD banner; drag-and-drop merge/rebase | P1 / P2 |
 | Merge / rebase | ✅ | **Merge preview before running** (`merge-tree`) | P1 |
-| Conflict resolution | 🟡 banner, mine/theirs, mark resolved, external tool | **Built-in 3-way merge editor (M2, in progress)** | P0 |
+| Conflict resolution | ✅ banner, built-in 3-way merge editor (per-hunk choices, edit, AI suggestion, undo resolution), mine/theirs, mark resolved, external tool | — | — |
 | Interactive rebase | ✅ | Fixup/squash commit from History; rebase `--onto` | P2 |
 | Cherry-pick / revert | 🟡 single commit | Multi-commit selection, `-x`, merge parent | P1 |
 | Reset / undo / reflog | ✅ | Undo beyond the last history change | P1 |
@@ -86,8 +87,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 
 ## Backlog to close the gap (in order)
 
-1. **M2 built-in 3-way merge editor** (P0, in progress): base / mine / theirs, per-hunk choices, edit the result, AI suggestion, undo. This is the last P0.
-2. **Merge preview** (P1): `merge-tree` result and how commits land, before running merge/squash/rebase. Shares the M2 diff engine.
+1. ~~**M2 built-in 3-way merge editor** (P0)~~: done (`MergeEditorSheet`, `MergeDocument`, `ConflictResolution.swift`). No P0 left.
+2. **Merge preview** (P1): `merge-tree` result and how commits land, before running merge/squash/rebase. Engine done (`GitRepository.previewIntegration`, tested equal to the real merge / squash / rebase); the screen is left.
 3. **Commit composer** (P1): templates, co-authors, message history, signoff.
 4. **Branch and remote management** (P1):
    - Switch with a carry/stash/discard choice (the engine is done in `ResetFlow`).
