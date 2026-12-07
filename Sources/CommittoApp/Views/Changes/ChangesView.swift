@@ -34,7 +34,6 @@ struct ChangesView: View {
         }
         .task(id: "\(selected?.id ?? "")#\(model.statusVersion)") { await load() }
         .onChange(of: selected?.path, initial: true) { _, p in model.selectedFile = p }
-        .onChange(of: model.preparedMessage, initial: true) { _, m in if let m { message = m; model.preparedMessage = nil } }
         .confirmationDialog("Discard changes to \(confirmDiscard.map { ($0.path as NSString).lastPathComponent } ?? "")?",
                             isPresented: Binding(get: { confirmDiscard != nil }, set: { if !$0 { confirmDiscard = nil } }), titleVisibility: .visible) {
             Button("Discard", role: .destructive) {

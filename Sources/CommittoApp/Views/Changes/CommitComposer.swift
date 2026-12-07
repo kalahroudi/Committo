@@ -58,6 +58,8 @@ struct CommitComposerView: View {
         }
         .padding(10).background(.bar)
         .task(id: model.current?.url) { await loadRepository() }
+        // A squash merge (Merge sheet) prepares the commit message here.
+        .onChange(of: model.preparedMessage, initial: true) { _, m in if let m { message = m; model.preparedMessage = nil } }
         .task(id: "\(model.current?.url.path ?? "")#\(model.statusVersion)") { await loadRecent() }
         .onChange(of: amend) { _, on in if on { loadLastMessage() } else { keepMessage = false } }
     }
