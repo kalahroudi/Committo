@@ -13,7 +13,7 @@ public enum GitErrorExplainer {
     static let rules: [(needles: [String], title: String, suggestion: String?)] = [
         (["Could not resolve host", "Network is unreachable", "Operation timed out", "Connection timed out", "unable to access"],
          "Can't reach the remote", "Check your network or VPN, then try again."),
-        (["Authentication failed", "Permission denied (publickey)", "could not read Username", "403", "Repository not found"],
+        (["Authentication failed", "Permission denied (publickey)", "could not read Username", "error: 403", "returned error: 403", "HTTP 403", "Repository not found"],
          "The remote refused your credentials", "Check the account in Settings → Accounts, or your SSH key."),
         // Before "[rejected]": a refused lease is reported as "[rejected] … (stale info)".
         (["stale info", "--force-with-lease"],
