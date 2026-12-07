@@ -62,6 +62,10 @@ final class AppModel {
     var search = ""
     /// Fork, add-upstream or sync-with-upstream sheet (`AppModel+Fork.swift`).
     var forkSheet: ForkSheetMode?
+    /// Built-in 3-way merge editor (`Views/Merge/MergeEditor.swift`).
+    var mergeEditor: MergeTarget?
+    /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
+    var resolvedConflicts: [String] = []
 
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false
@@ -131,6 +135,7 @@ final class AppModel {
         guard current?.url == r.url else { return }
         if let s { status = s }
         branches = b ?? branches; inProgress = o
+        resolvedConflicts = o == nil ? [] : await r.undoableResolutions()
         statusVersion &+= 1
 
         async let log: Void = history.refresh()

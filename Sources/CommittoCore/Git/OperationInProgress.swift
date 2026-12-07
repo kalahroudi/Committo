@@ -45,6 +45,7 @@ extension GitRepository {
     /// Resolves a conflicted file by taking one side whole, then stages it.
     /// When the chosen side deleted the file, the deletion is staged instead.
     public func resolve(_ path: String, using side: ConflictSide) async throws {
+        try await snapshotConflict(path)
         let r = try await Shell.run("git", ["checkout", "--\(side.rawValue)", "--", path], cwd: url)
         if r.ok { try await git(["add", "--", path]); return }
         if r.stderr.contains("does not have") { try await git(["rm", "-q", "--", path]); return }
@@ -57,10 +58,12 @@ extension GitRepository {
         if let text = try? String(contentsOf: f, encoding: .utf8), Self.hasConflictMarkers(text) {
             throw EngineError(message: "\(path) still contains conflict markers (<<<<<<< / >>>>>>>). Resolve them first, or take one side.")
         }
+        try await snapshotConflict(path)
         try await git(["add", "--", path])
     }
 
-    static func hasConflictMarkers(_ text: String) -> Bool {
+    /// True when the text holds a `<<<<<<< ` line followed later by a `>>>>>>> ` line.
+    public static func hasConflictMarkers(_ text: String) -> Bool {
         var sawStart = false
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             if line.hasPrefix("<<<<<<< ") { sawStart = true } else if sawStart && line.hasPrefix(">>>>>>> ") { return true }
