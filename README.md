@@ -43,7 +43,7 @@ Ground rules
 - Work in small PRs against `main`. `main` is protected: open a PR, wait for CI (core-linux, app-macos), sign commits.
 
 Current state: M0, M1, M1.5 (daily driver to replace Tower) and M2 (built-in 3-way merge editor) are done: the app builds, launches and is used daily;
-Core has 261 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
+Core has 262 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
 (`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Next is merge preview UI and M3:
 PRs/issues with gates (SPEC section 7). Run Scripts/ci-local.sh before pushing.
 
@@ -120,7 +120,7 @@ A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, b
 ```sh
 (cd engine && cargo build --release)   # optional Rust engine for large projects; the app finds it in engine/target in dev
 swift build            # core + CLI on Linux or macOS; app target on macOS only
-swift test             # 261 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
+swift test             # 262 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
 Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the icon)
 ```
 
@@ -131,7 +131,7 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 | Area | State |
 |---|---|
 | Milestones | **M0, M1, M1.5, M2 done.** Next: merge preview screen, then M3–M6 ([SPEC §14](design/SPEC.md)) |
-| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 261 tests |
+| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 262 tests |
 | SecurityCage installer (pin, verify, self-test, update, rollback), scan, MCP tools | **Compiled and tested live** against github.com/kalahroudi/securitycage; UI is mock only |
 | SwiftUI app, status item, icon script | **Builds, launches and is used daily on macOS** (`Scripts/bundle.sh` → `dist/Committo.app`) |
 | `CIServer` (Network.framework) | Compiles; untested |
