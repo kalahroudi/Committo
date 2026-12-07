@@ -53,7 +53,7 @@ struct ChangesView: View {
                 Text("Showing the first \(model.status.changes.count.formatted()) to keep things fast.").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            ActionButton(title: "Stage all", symbol: "plus.circle", key: "stage-all", help: "Stage every change with live progress") { model.stageAllWithProgress() }
+            ActionButton(title: "Stage all", symbol: "plus.circle", key: "stage-all", help: "Stage all changes", showTitle: false) { model.stageAllWithProgress() }
         }.padding(10).background(Color.blue.opacity(0.1))
     }
 
@@ -77,13 +77,13 @@ struct ChangesView: View {
     }
 
     @ViewBuilder func conflictMenu(_ f: FileChange) -> some View {
-        Button("Use my version") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .ours) } }
-        Button("Use their version") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .theirs) } }
-        Button("Mark as resolved") { model.perform("Marking resolved", key: "resolve:\(f.path)") { try await $0.markResolved(f.path) } }
+        Button("Use my version", systemImage: "arrow.left.circle") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .ours) } }
+        Button("Use their version", systemImage: "arrow.right.circle") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .theirs) } }
+        Button("Mark as resolved", systemImage: "checkmark.circle") { model.perform("Marking resolved", key: "resolve:\(f.path)") { try await $0.markResolved(f.path) } }
         Divider()
-        Button("Open in merge tool") { model.perform("Opening merge tool", key: "mergetool:\(f.path)") { r in
+        Button("Open in merge tool", systemImage: "arrow.triangle.merge") { model.perform("Opening merge tool", key: "mergetool:\(f.path)") { r in
             if try await !r.openMergeTool(f.path) { throw EngineError(message: "No merge tool is configured. Set one with git config merge.tool (e.g. opendiff, kaleidoscope).") } } }
-        Button("Open in editor") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
+        Button("Open in editor", systemImage: "square.and.pencil") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
     }
 
     func fileName(_ f: FileChange) -> some View {
@@ -110,14 +110,14 @@ struct ChangesView: View {
                     .contextMenu {
                         Button(staged ? "Unstage" : "Stage") { model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) } }
                         if !staged { Button("Discard changes…", role: .destructive) { confirmDiscard = f } }
-                        Button("Ignore") { model.perform("Ignoring", key: "ignore:\(f.path)") { try $0.gitignoreAdd(f.path) } }
+                        Button("Ignore", systemImage: "eye.slash") { model.perform("Ignoring", key: "ignore:\(f.path)") { try $0.gitignoreAdd(f.path) } }
                         Divider()
-                        Button("Show file history…") { model.showFileHistory(f.path) }.disabled(f.kind == .untracked)
-                        Button("Blame…") { model.showFileHistory(f.path, tab: .blame) }.disabled(f.kind == .untracked || f.kind == .deleted)
+                        Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }.disabled(f.kind == .untracked)
+                        Button("Blame…", systemImage: "person.text.rectangle") { model.showFileHistory(f.path, tab: .blame) }.disabled(f.kind == .untracked || f.kind == .deleted)
                         Divider()
-                        Button("Open in editor") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
-                        Button("Reveal in Finder") { if let r = model.current { model.reveal(r.url.appendingPathComponent(f.path)) } }
-                        Button("Copy path") { model.copyToPasteboard(f.path) }
+                        Button("Open in editor", systemImage: "square.and.pencil") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
+                        Button("Reveal in Finder", systemImage: "folder") { if let r = model.current { model.reveal(r.url.appendingPathComponent(f.path)) } }
+                        Button("Copy path", systemImage: "doc.on.doc") { model.copyToPasteboard(f.path) }
                     }
                 }
             } header: {
@@ -229,8 +229,8 @@ struct ConflictDetail: View {
                 ActionButton(title: "Mark resolved", symbol: "checkmark.circle", key: "resolve:\(path)", prominent: true) { model.perform("Marking resolved", key: "resolve:\(path)") { try await $0.markResolved(path) } }
             }
             HStack(spacing: 16) {
-                Button("Open in editor") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(path)) } }
-                Button("Open in merge tool") { model.perform("Opening merge tool", key: "mergetool:\(path)") { r in
+                Button("Open in editor", systemImage: "square.and.pencil") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(path)) } }
+                Button("Open in merge tool", systemImage: "arrow.triangle.merge") { model.perform("Opening merge tool", key: "mergetool:\(path)") { r in
                     if try await !r.openMergeTool(path) { throw EngineError(message: "No merge tool is configured. Set one with git config merge.tool (e.g. opendiff).") } } }
             }.buttonStyle(.link).font(.callout)
         }.padding(40).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -270,9 +270,9 @@ struct DiffView: View {
                     if count > 0 {
                         Button("\(staged ? "Unstage" : "Stage") \(count) line\(count == 1 ? "" : "s")") { run(h, staged ? .unstage : .stage) }.buttonStyle(.borderedProminent).controlSize(.small)
                         if !staged { Button("Discard \(count)", role: .destructive) { discardHunk = h }.controlSize(.small) }
-                        Button("Clear") { clear(h) }.buttonStyle(.link).font(.caption)
+                        Button("Clear", systemImage: "xmark.circle") { clear(h) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Clear")
                     } else {
-                        Button("Select all") { selectAll(h) }.buttonStyle(.link).font(.caption)
+                        Button("Select all", systemImage: "checklist") { selectAll(h) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Select all")
                         Button(staged ? "Unstage hunk" : "Stage hunk") { applyWhole(h) }.buttonStyle(.link).font(.caption)
                     }
                 }

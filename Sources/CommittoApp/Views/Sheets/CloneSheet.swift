@@ -29,7 +29,7 @@ struct CloneSheet: View {
                 Text("Into").foregroundStyle(.secondary)
                 Text(destination.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button("Choose…") { choose() }
+                Button("Choose…", systemImage: "folder") { choose() }
             }.font(.callout)
             if exists { Label("A folder with that name already exists there.", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
             DisclosureGroup("Options") {

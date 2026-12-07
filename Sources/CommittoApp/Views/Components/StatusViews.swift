@@ -164,7 +164,7 @@ struct NoticeCard: View {
                     }
                     HStack(spacing: 12) {
                         Button(expanded ? "Hide details" : "Details") { expanded.toggle() }
-                        Button("Copy") { model.copyToPasteboard(d) }
+                        Button("Copy", systemImage: "doc.on.doc") { model.copyToPasteboard(d) }
                     }.buttonStyle(.link).font(.caption)
                 }
             }
@@ -197,7 +197,7 @@ struct OperationBanner: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if conflicts > 0 && model.pane != .changes { Button("Show conflicts") { model.pane = .changes }.buttonStyle(.link) }
+            if conflicts > 0 && model.pane != .changes { Button("Show conflicts", systemImage: "exclamationmark.triangle") { model.pane = .changes }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Show conflicts") }
             ActionButton(title: "Abort", symbol: "xmark.circle", key: "op-abort", help: "Put everything back as it was before the \(op.title.lowercased()) started") { model.abortOperation() }
             if op.canSkip { ActionButton(title: "Skip", symbol: "forward", key: "op-skip", help: "Leave out this commit and carry on") { model.skipOperation() } }
             ActionButton(title: "Continue", symbol: "play.fill", key: "op-continue",

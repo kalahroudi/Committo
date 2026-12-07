@@ -60,7 +60,7 @@ struct CIView: View {
                             HStack {
                                 VStack(alignment: .leading) { Text(w.name.isEmpty ? w.job : w.name).fontWeight(.semibold); Text("\(w.file) · job \(w.job)").font(.caption).foregroundStyle(.secondary); Chip(text: w.events, tint: Theme.accent2) }
                                 Spacer()
-                                Button("Dry run") { if let r = model.current { ci.run(w, repo: r, dry: true) } }.disabled(ci.running)
+                                Button("Dry run", systemImage: "play") { if let r = model.current { ci.run(w, repo: r, dry: true) } }.disabled(ci.running)
                                 Button { if let r = model.current { ci.run(w, repo: r, dry: false) } } label: { Label("Run", systemImage: "play.fill") }.buttonStyle(.borderedProminent).tint(Theme.accent).disabled(ci.running)
                             }
                         }
@@ -72,7 +72,7 @@ struct CIView: View {
             VStack(spacing: 0) {
                 HStack { if ci.running { ProgressView().controlSize(.small) } else if let ok = ci.lastResult { Image(systemName: ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(ok ? .green : .red) }
                     Text(ci.running ? "Running…" : ci.lastResult == nil ? "Output" : ci.lastResult == true ? "Passed" : "Failed").font(.headline); Spacer()
-                    if ci.running { Button("Stop") { ci.stop() } } }.padding(12)
+                    if ci.running { Button("Stop", systemImage: "stop.fill") { ci.stop() } } }.padding(12)
                 Divider()
                 ScrollViewReader { p in
                     ScrollView { LazyVStack(alignment: .leading, spacing: 1) {
@@ -103,7 +103,7 @@ struct CIView: View {
             ForEach(ci.discovered) { f in HStack { Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.green); Text(f.name); Spacer()
                 Button("Use") { name = f.name; url = "http://\(f.name.replacingOccurrences(of: " ", with: "-")).local:7771" }.buttonStyle(.link) } }
             HStack { TextField("Name", text: $name); TextField("http://host.local:7771", text: $url) }.textFieldStyle(.roundedBorder)
-            HStack { SecureField("Token", text: $token).textFieldStyle(.roundedBorder); Button("Add") { ci.add(name: name, url: url, token: token); token = "" }.disabled(name.isEmpty || url.isEmpty) }
+            HStack { SecureField("Token", text: $token).textFieldStyle(.roundedBorder); Button("Add", systemImage: "plus") { ci.add(name: name, url: url, token: token); token = "" }.disabled(name.isEmpty || url.isEmpty) }
             Text("Transport is plain HTTP on your LAN, protected by a bearer token. Put it behind a VPN or reverse proxy for anything beyond a trusted network.").font(.caption2).foregroundStyle(.tertiary)
         } }
     }

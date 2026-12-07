@@ -57,8 +57,8 @@ struct StashSheet: View {
                 Text("\(chosen.count) of \(files.count) selected").font(.caption).foregroundStyle(.secondary)
                 if model.status.isTruncated { Text("(first \(files.count) changes shown)").font(.caption).foregroundStyle(.tertiary) }
                 Spacer()
-                Button("All") { chosen = Set(files.map(\.path)) }.buttonStyle(.link).font(.caption)
-                Button("None") { chosen = [] }.buttonStyle(.link).font(.caption)
+                Button("All", systemImage: "checklist.checked") { chosen = Set(files.map(\.path)) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("All")
+                Button("None", systemImage: "checklist.unchecked") { chosen = [] }.buttonStyle(.borderless).labelStyle(.iconOnly).help("None")
             }
             List(files) { f in
                 Toggle(isOn: Binding(get: { chosen.contains(f.path) }, set: { if $0 { chosen.insert(f.path) } else { chosen.remove(f.path) } })) {

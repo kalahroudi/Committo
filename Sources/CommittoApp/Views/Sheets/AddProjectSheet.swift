@@ -125,7 +125,7 @@ struct AddProjectSheet: View {
             Label(e.title, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout.weight(.semibold))
             if let s = e.suggestion { Text(s).font(.callout) }
             ScrollView { Text(e.details).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 120)
-            HStack { Spacer(); Button("Close") { dismiss() }; Button("Back") { phase = .review }.buttonStyle(.borderedProminent) }
+            HStack { Spacer(); Button("Close", systemImage: "xmark") { dismiss() }; Button("Back", systemImage: "chevron.left") { phase = .review }.buttonStyle(.borderedProminent) }
         }
     }
 

@@ -22,7 +22,7 @@ struct BranchesView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Filter branches", text: $filter).textFieldStyle(.plain)
-                ActionButton(title: "New Branch", symbol: "plus", key: "create-branch", help: "Create a branch from the current commit and switch to it") { prompt = .newBranch }
+                ActionButton(title: "New Branch", symbol: "plus", key: "create-branch", help: "New branch from the current commit (⇧⌘B)", showTitle: false) { prompt = .newBranch }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
             }.padding(10).background(.bar)
             if model.loading { LoadingState(title: "Reading branches…") }
@@ -102,14 +102,14 @@ struct BranchesView: View {
                         StashRow(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStash(s) }).tag(s.hash)
                     }
                 } header: {
-                    HStack { Text("Stashes"); Spacer(); Button("Stash changes…") { model.showStash = true }.buttonStyle(.link).font(.caption).disabled(model.status.isClean) }
+                    HStack { Text("Stashes"); Spacer(); Button("Stash changes…", systemImage: "tray.and.arrow.down") { model.showStash = true }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Stash changes…").disabled(model.status.isClean) }
                 }
             }
             if model.worktrees.count > 1 {
                 SwiftUI.Section("Worktrees") {
                     ForEach(model.worktrees) { w in
                         HStack { Image(systemName: "square.on.square"); VStack(alignment: .leading) { Text(w.branch ?? "detached").fontWeight(.medium); Text(w.path).font(.caption).foregroundStyle(.secondary) }
-                            Spacer(); Button("Open") { Task { await model.open(URL(fileURLWithPath: w.path)) } }.buttonStyle(.link) }
+                            Spacer(); Button("Open", systemImage: "arrow.up.forward.app") { Task { await model.open(URL(fileURLWithPath: w.path)) } }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Open this worktree") }
                     }
                 }
             }
@@ -117,12 +117,12 @@ struct BranchesView: View {
                 ForEach(model.tags.prefix(50)) { t in
                     HStack { Image(systemName: "tag").foregroundStyle(.orange); Text(t.name); Spacer(); Text(t.date.relative).font(.caption).foregroundStyle(.secondary) }
                         .contextMenu {
-                            Button("Push tag") { model.perform("Pushing tag \(t.name)", key: "tag:\(t.name)", success: "Pushed \(t.name)") { try await $0.pushTag(t.name) } }
-                            Button("Copy name") { model.copyToPasteboard(t.name) }
+                            Button("Push tag", systemImage: "arrow.up.to.line") { model.perform("Pushing tag \(t.name)", key: "tag:\(t.name)", success: "Pushed \(t.name)") { try await $0.pushTag(t.name) } }
+                            Button("Copy name", systemImage: "doc.on.doc") { model.copyToPasteboard(t.name) }
                             Divider(); Button("Delete…", role: .destructive) { confirm = .deleteTag(t) }
                         }
                 }
-            } header: { HStack { Text("Tags"); Spacer(); Button("New tag…") { prompt = .newTag }.buttonStyle(.link).font(.caption) } }
+            } header: { HStack { Text("Tags"); Spacer(); Button("New tag…", systemImage: "tag") { prompt = .newTag }.buttonStyle(.borderless).labelStyle(.iconOnly).help("New tag…") } }
         }
     }
 
@@ -154,8 +154,8 @@ struct BranchesView: View {
         }
         if !b.isRemote {
             Divider()
-            Button("Rename…") { prompt = .rename(b) }
-            Button("Copy name") { model.copyToPasteboard(b.name) }
+            Button("Rename…", systemImage: "pencil") { prompt = .rename(b) }
+            Button("Copy name", systemImage: "doc.on.doc") { model.copyToPasteboard(b.name) }
             if !b.isCurrent { Button("Delete…", role: .destructive) { confirm = .deleteBranch(b) } }
         } else {
             Divider()
@@ -180,7 +180,7 @@ struct ReflogView: View {
                 VStack(alignment: .leading) { Text(e.message).lineLimit(1); Text("\(e.selector) · \(e.date.relative)").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Chip(text: String(e.hash.prefix(7)), tint: Theme.accent)
-                Button("Restore to new branch") { model.perform("Restoring", key: "restore:\(e.hash)", success: "Restored to restore-\(e.hash.prefix(7))") { try await $0.createBranch("restore-\(e.hash.prefix(7))", from: e.hash) } }
+                Button("Restore to new branch", systemImage: "arrow.uturn.backward.circle") { model.perform("Restoring", key: "restore:\(e.hash)", success: "Restored to restore-\(e.hash.prefix(7))") { try await $0.createBranch("restore-\(e.hash.prefix(7))", from: e.hash) } }
                     .buttonStyle(.link).disabled(model.ops.isRunning("restore:\(e.hash)"))
             }
         }.overlay { if model.reflog.isEmpty { EmptyState(symbol: "clock.arrow.circlepath", title: "Nothing to recover", message: "The reflog shows every place HEAD has been — lost commits show up here.") } }

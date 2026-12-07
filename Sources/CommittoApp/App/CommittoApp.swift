@@ -41,6 +41,7 @@ final class MainWindowController {
             let host = NSHostingController(rootView: MainWindow().environment(model))
             let w = NSWindow(contentViewController: host)
             w.title = "Committo"
+            w.titleVisibility = .hidden  // keep the name for the Window menu, not in the toolbar
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.titlebarAppearsTransparent = true
             w.setContentSize(NSSize(width: 1220, height: 780))
