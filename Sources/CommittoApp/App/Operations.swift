@@ -32,7 +32,19 @@ struct Notice: Identifiable, Equatable {
     let title: String
     var suggestion: String? = nil
     var details: String? = nil
+    /// Buttons that act on the notice directly ("Push with lease…"). A notice with actions stays until dismissed.
+    var actions: [NoticeAction] = []
+    static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
 }
+
+struct NoticeAction: Identifiable {
+    let id = UUID()
+    let title: String
+    let run: @MainActor () -> Void
+}
+
+/// Thrown from an operation to show a specific notice (with actions) instead of the generic explained error.
+struct NoticeError: Error { let notice: Notice }
 
 /// Runs, tracks and reports every operation. Writes to a repository are queued one at a time, so
 /// two clicks can never race on the index lock, and the UI always knows what is happening.
@@ -72,6 +84,8 @@ final class OperationCenter {
                 try await work(a)
                 onSuccess?()
                 if let success { self.post(Notice(kind: .success, title: success)) }
+            } catch let e as NoticeError {
+                self.post(e.notice)
             } catch is CancellationError {
                 if !a.quiet { self.post(Notice(kind: .info, title: "\(a.title) cancelled")) }
             } catch {
@@ -94,7 +108,7 @@ final class OperationCenter {
         notices.removeAll { $0.title == n.title && $0.kind == n.kind }
         notices.append(n)
         if notices.count > 4 { notices.removeFirst(notices.count - 4) }
-        if n.kind != .error {
+        if n.kind != .error && n.actions.isEmpty {
             let id = n.id
             Task { [weak self] in try? await Task.sleep(for: .seconds(n.kind == .success ? 3.5 : 5)); self?.dismiss(id) }
         }

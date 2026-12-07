@@ -216,12 +216,7 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
     public func pushTag(_ name: String, remote: String = "origin") async throws { try await git(["push", remote, "refs/tags/\(name)"]) }
     public func fetch(prune: Bool = true) async throws { try await git(["fetch", "--all"] + (prune ? ["--prune"] : [])) }
     public func pull(rebase: Bool = false) async throws { try await git(["pull"] + (rebase ? ["--rebase", "--autostash"] : ["--ff-only"])) }
-    public func push(forceWithLease: Bool = false, setUpstream: Bool = false) async throws {
-        var a = ["push"]
-        if forceWithLease { a.append("--force-with-lease") }
-        if setUpstream { a += ["-u", "origin", "HEAD"] }
-        try await git(a)
-    }
+    // Push lives in Push.swift: `push(remote:branch:setUpstream:tags:leaseOn:)`; there is no plain `--force`.
     public func merge(_ ref: String) async throws { try await git(["merge", "--no-edit", ref]) }
     public func rebase(onto ref: String) async throws { try await git(["rebase", "--autostash", ref]) }
     public func cherryPick(_ hash: String) async throws { try await git(["cherry-pick", hash]) }

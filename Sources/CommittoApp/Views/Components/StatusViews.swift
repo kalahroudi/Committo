@@ -151,6 +151,13 @@ struct NoticeCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(notice.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 if let s = notice.suggestion { Text(s).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                if !notice.actions.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(notice.actions) { act in
+                            Button(act.title) { dismiss(); act.run() }.controlSize(.small)
+                        }
+                    }.padding(.top, 2)
+                }
                 if let d = notice.details {
                     if expanded {
                         ScrollView { Text(d).font(.system(size: 10, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 120)

@@ -165,17 +165,93 @@ final class AppModel {
         perform("Fetching", key: "fetch", success: "Fetched", cancellable: true) { try await $0.fetch() }
         lastFetch = Date()
     }
-    func pull() {
-        let behind = status.behind
-        perform("Pulling", key: "pull", success: behind > 0 ? "Pulled \(behind) commit\(behind == 1 ? "" : "s")" : "Up to date", cancellable: true) { try await $0.pull() }
+    /// The open repository's pull default (`pull.rebase` / `pull.ff`), read by the pull menu.
+    var pullDefault: PullStrategy = .fastForwardOnly
+    /// Push options sheet (⌥-click Push, the chevron, ⌘K "Push to…", or a lease offer).
+    var pushRequest: PushRequest?
+
+    func loadPullDefault() async {
+        guard let r = current else { return }
+        let d = await r.pullDefault()
+        if current?.url == r.url { pullDefault = d }
     }
-    func pullRebase() { perform("Pulling with rebase", key: "pull", success: "Pulled and rebased", cancellable: true) { try await $0.pull(rebase: true) } }
+    func setPullDefault(_ s: PullStrategy) {
+        perform("Setting pull default", key: "pull-default", success: "Pull now uses \(s.title.lowercased()) in this repository",
+                onSuccess: { [weak self] in self?.pullDefault = s }) { try await $0.setPullDefault(s) }
+    }
+
+    /// Pull with `strategy`, or the repository default when nil.
+    func pull(_ strategy: PullStrategy? = nil) {
+        let behind = status.behind
+        let how = strategy.map { switch $0 { case .rebase: " with rebase"; case .merge: " with merge"; case .fastForwardOnly: " (fast-forward only)" } } ?? ""
+        perform("Pulling\(how)", key: "pull", success: behind > 0 ? "Pulled \(behind) commit\(behind == 1 ? "" : "s")" : "Up to date", cancellable: true) {
+            try await $0.pull(strategy: strategy)
+        }
+    }
+    func pullRebase() { pull(.rebase) }
+
+    /// Plain push to where git would push (push remote / upstream). New branches are published with an upstream.
+    /// When git refuses, the notice says why: rewritten history gets a "Push with lease…" button, new remote work gets pull buttons.
     func push() {
         let ahead = status.ahead, publish = status.upstream == nil, branch = status.branch
         perform(publish ? "Publishing \(branch)" : "Pushing", key: "push",
-                success: publish ? "Published \(branch)" : "Pushed \(ahead) commit\(ahead == 1 ? "" : "s")", cancellable: true) { r in
-            try await r.push(setUpstream: publish)
+                success: publish ? "Published \(branch)" : "Pushed \(ahead) commit\(ahead == 1 ? "" : "s")", cancellable: true) { [weak self] r in
+            let target = try await r.pushTarget()
+            do { try await r.push(remote: target.remote, branch: target.branch, setUpstream: publish) }
+            catch let e as ShellError where e.result.stderr.contains("[rejected]") && !e.result.stderr.contains("stale info") {
+                guard let self else { throw e }
+                throw await self.explainRejectedPush(r, target: target, error: e)
+            }
         }
+    }
+
+    /// Push with explicit options from the push sheet. `leaseOn` non-nil = force-with-lease on that SHA ("" = must not exist).
+    func push(remote: String, branch: String, setUpstream: Bool, tags: Bool, leaseOn: String?) {
+        let dest = "\(remote)/\(branch)"
+        perform(leaseOn == nil ? "Pushing to \(dest)" : "Pushing to \(dest) with lease", key: "push", cancellable: true) { [weak self] r in
+            let backup = try await r.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn)
+            await MainActor.run {
+                self?.ops.post(Notice(kind: .success, title: leaseOn == nil ? "Pushed to \(dest)" : "Replaced \(dest) (with lease)",
+                                      details: backup.map { "The previous remote tip is kept as \($0) (Time Machine can restore it)." }))
+            }
+        }
+    }
+
+    func showPushOptions(lease: Bool = false, remote: String? = nil, branch: String? = nil, expected: String? = nil) {
+        pushRequest = PushRequest(remote: remote, branch: branch, lease: lease, expected: expected)
+    }
+
+    private func explainRejectedPush(_ r: GitRepository, target: (remote: String, branch: String), error: ShellError) async -> Error {
+        let diag: PushRejection?
+        do { diag = try await r.diagnoseRejectedPush(remote: target.remote, remoteBranch: target.branch) } catch { return error }
+        let dest = "\(target.remote)/\(target.branch)", raw = error.errorDescription ?? ""
+        switch diag {
+        case .rewritten(let expected, let lost):
+            return NoticeError(notice: Notice(kind: .error, title: "\(dest) still has the history you rewrote",
+                suggestion: "Pushing with lease replaces \(lost) commit\(lost == 1 ? "" : "s") on the remote. You'll see them before anything is pushed, and a backup is kept.",
+                details: raw, actions: [NoticeAction(title: "Push with lease…") { [weak self] in
+                    self?.showPushOptions(lease: true, remote: target.remote, branch: target.branch, expected: expected) }]))
+        case .remoteAhead(let n):
+            return NoticeError(notice: Notice(kind: .error, title: "\(dest) has \(n) commit\(n == 1 ? "" : "s") you don't have",
+                suggestion: "Pull them in first, then push again.", details: raw,
+                actions: [NoticeAction(title: "Pull with rebase") { [weak self] in self?.pull(.rebase) },
+                          NoticeAction(title: "Pull with merge") { [weak self] in self?.pull(.merge) }]))
+        case nil:
+            return error
+        }
+    }
+
+    /// After history was rewritten (interactive rebase, continued rebase): if those commits were already pushed, offer a
+    /// lease push on the remote SHA seen before the rewrite (`expected`), or the last fetched one.
+    func offerLeasePushIfRewritten(_ r: GitRepository, expected: String? = nil, title: String, details: String? = nil) async {
+        guard let target = try? await r.pushTarget(), await r.upstream() != nil,
+              let p = try? await r.pushPreview(remote: target.remote, remoteBranch: target.branch, expectedRemote: expected, fetch: false),
+              p.needsForce, let tip = p.remoteHead else { return }
+        let n = p.lost.count
+        ops.post(Notice(kind: .info, title: title,
+                        suggestion: "These commits were already on \(target.remote)/\(target.branch). Push with lease to replace the \(n) old commit\(n == 1 ? "" : "s") there.",
+                        details: details, actions: [NoticeAction(title: "Push with lease…") { [weak self] in
+                            self?.showPushOptions(lease: true, remote: target.remote, branch: target.branch, expected: tip) }]))
     }
     func undo() { perform("Undoing", key: "undo", success: "Undid the last change to history") { try await $0.undoLast() } }
 
@@ -211,7 +287,14 @@ final class AppModel {
 
     func continueOperation() {
         guard let op = inProgress else { return }
-        perform("Continuing \(op.title.lowercased())", key: "op-continue", success: "\(op.title) finished") { try await $0.continueOperation(op) }
+        perform("Continuing \(op.title.lowercased())", key: "op-continue", success: op == .rebase ? nil : "\(op.title) finished") { [weak self] r in
+            try await r.continueOperation(op)
+            guard op == .rebase, let self else { return }
+            if await r.operationInProgress() == nil {
+                await self.offerLeasePushIfRewritten(r, title: "Rebase finished")
+                if !self.ops.notices.contains(where: { $0.title == "Rebase finished" }) { self.ops.post(Notice(kind: .success, title: "Rebase finished")) }
+            }
+        }
     }
     func skipOperation() {
         guard let op = inProgress else { return }
@@ -293,6 +376,16 @@ final class AppModel {
     }
 
     func copyToPasteboard(_ s: String) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string) }
+}
+
+/// Prefill for the push options sheet.
+struct PushRequest: Identifiable {
+    let id = UUID()
+    var remote: String?
+    var branch: String?
+    var lease = false
+    /// Remote SHA the lease must match (e.g. seen before a rebase). Nil = the tip fetched when the sheet opens.
+    var expected: String?
 }
 
 struct IdentifiableURL: Identifiable, Equatable { let url: URL; var id: String { url.path } }

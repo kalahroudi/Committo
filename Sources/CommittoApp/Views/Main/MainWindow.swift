@@ -20,6 +20,7 @@ struct MainWindow: View {
         .sheet(isPresented: $model.showPalette) { CommandPalette() }
         .sheet(isPresented: $model.showClone) { CloneSheet() }
         .sheet(item: $model.addProject) { AddProjectSheet(folder: $0.url) }
+        .sheet(item: $model.pushRequest) { PushSheet(request: $0) }
         .background { PaneShortcuts() }
     }
 
@@ -45,10 +46,14 @@ struct MainWindow: View {
         ToolbarItemGroup(placement: .navigation) {
             ActionButton(title: "Fetch", symbol: "arrow.triangle.2.circlepath", key: "fetch", help: "Fetch from all remotes (⇧⌘F)") { model.fetch() }
             ActionButton(title: "Pull", symbol: "arrow.down.to.line", key: "pull", badge: model.status.behind,
-                         help: model.status.behind > 0 ? "Pull \(model.status.behind) commits (⇧⌘L)" : "Pull (⇧⌘L)") { model.pull() }
+                         help: (model.status.behind > 0 ? "Pull \(model.status.behind) commits" : "Pull") + " (\(model.pullDefault.title.lowercased())) (⇧⌘L)") { model.pull() }
+            PullOptionsMenu()
             ActionButton(title: model.status.upstream == nil && model.current != nil && !model.loading ? "Publish" : "Push",
                          symbol: "arrow.up.to.line", key: "push", badge: model.status.ahead,
-                         help: "Push (⇧⌘P)", prominent: model.status.ahead > 0) { model.push() }
+                         help: "Push (⇧⌘P). ⌥-click for options", prominent: model.status.ahead > 0) {
+                if NSEvent.modifierFlags.contains(.option) { model.showPushOptions() } else { model.push() }
+            }
+            PushOptionsMenu()
         }
         ToolbarItemGroup(placement: .primaryAction) {
             ActionButton(title: "Stash", symbol: "tray.and.arrow.down", key: "stash",
@@ -58,6 +63,44 @@ struct MainWindow: View {
             ActionButton(title: "Undo", symbol: "arrow.uturn.backward", key: "undo", help: "Undo the last change to history (⌥⌘Z)", showTitle: false) { model.undo() }
             ActionButton(title: "Command Palette", symbol: "command", key: "palette", help: "Do anything by typing (⌘K)", showTitle: false) { model.showPalette = true }
         }
+    }
+}
+
+/// Chevron next to Pull: pull with a chosen strategy, and this repository's default (`pull.rebase`).
+struct PullOptionsMenu: View {
+    @Environment(AppModel.self) var model
+    var body: some View {
+        Menu {
+            Button("Pull (\(model.pullDefault.title.lowercased()))") { model.pull() }
+            Divider()
+            Button("Pull with Rebase") { model.pull(.rebase) }
+            Button("Pull with Merge") { model.pull(.merge) }
+            Button("Pull, Fast-forward Only") { model.pull(.fastForwardOnly) }
+            Divider()
+            Picker("Default for This Repository", selection: Binding(get: { model.pullDefault }, set: { model.setPullDefault($0) })) {
+                ForEach(PullStrategy.allCases) { Text($0.title).tag($0) }
+            }
+        } label: { Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
+        .menuIndicator(.hidden).fixedSize()
+        .disabled(model.current == nil || model.ops.isRunning("pull"))
+        .help("Pull options")
+        .task(id: model.current?.id) { await model.loadPullDefault() }
+    }
+}
+
+/// Chevron next to Push: push options sheet and force-with-lease.
+struct PushOptionsMenu: View {
+    @Environment(AppModel.self) var model
+    var body: some View {
+        Menu {
+            Button("Push") { model.push() }
+            Button("Push to…") { model.showPushOptions() }
+            Divider()
+            Button("Push with Lease…") { model.showPushOptions(lease: true) }
+        } label: { Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
+        .menuIndicator(.hidden).fixedSize()
+        .disabled(model.current == nil || model.ops.isRunning("push"))
+        .help("Push options (⌥⇧⌘P)")
     }
 }
 
@@ -71,6 +114,7 @@ struct PaneShortcuts: View {
             Button("") { model.fetch() }.keyboardShortcut("f", modifiers: [.command, .shift])
             Button("") { model.pull() }.keyboardShortcut("l", modifiers: [.command, .shift])
             Button("") { model.push() }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("") { model.showPushOptions() }.keyboardShortcut("p", modifiers: [.command, .shift, .option])
             Button("") { Task { await model.refresh() } }.keyboardShortcut("r", modifiers: .command)
             Button("") { model.pickFolderAndOpen() }.keyboardShortcut("o", modifiers: .command)
             Button("") { model.showRepoSwitcher = true }.keyboardShortcut("o", modifiers: [.command, .shift])
@@ -272,8 +316,11 @@ struct CommandPalette: View {
         a += [
             .init(title: "Fetch", symbol: "arrow.triangle.2.circlepath", hint: "⇧⌘F", key: "fetch") { $0.fetch() },
             .init(title: "Pull", symbol: "arrow.down.to.line", hint: "⇧⌘L", key: "pull") { $0.pull() },
-            .init(title: "Pull with rebase", symbol: "arrow.down.to.line.compact", key: "pull") { $0.pullRebase() },
+            .init(title: "Pull with rebase", symbol: "arrow.down.to.line.compact", key: "pull") { $0.pull(.rebase) },
+            .init(title: "Pull with merge", symbol: "arrow.triangle.merge", key: "pull") { $0.pull(.merge) },
             .init(title: "Push", symbol: "arrow.up.to.line", hint: "⇧⌘P", key: "push") { $0.push() },
+            .init(title: "Push to…", symbol: "arrow.up.forward.square", hint: "⌥⇧⌘P", key: "push") { $0.showPushOptions() },
+            .init(title: "Push with lease…", symbol: "exclamationmark.arrow.triangle.2.circlepath", key: "push") { $0.showPushOptions(lease: true) },
             .init(title: "Undo last action", symbol: "arrow.uturn.backward", hint: "⌥⌘Z", key: "undo") { $0.undo() },
             .init(title: "Stage all changes", symbol: "plus.circle", key: "stage-all") { $0.stageAllWithProgress() },
             .init(title: "Stash changes", symbol: "tray.and.arrow.down", key: "stash") { $0.perform("Stashing", key: "stash", success: "Changes stashed") { try await $0.stashPush() } },
@@ -288,6 +335,9 @@ struct CommandPalette: View {
             .init(title: "Open in Terminal", symbol: "terminal") { m in if let u = m.current?.url { m.openTerminal(u) } },
             .init(title: "Reveal in Finder", symbol: "folder.badge.gearshape") { m in if let u = m.current?.url { m.reveal(u) } },
         ]
+        a += PullStrategy.allCases.filter { $0 != model.pullDefault }.map { s in
+            PaletteAction(title: "Set pull default: \(s.title)", symbol: "gearshape", key: "pull-default") { $0.setPullDefault(s) }
+        }
         if let op = model.inProgress {
             a.insert(.init(title: "Continue \(op.title.lowercased())", symbol: "play.fill", key: "op-continue") { $0.continueOperation() }, at: 0)
             a.insert(.init(title: "Abort \(op.title.lowercased())", symbol: "xmark.circle", key: "op-abort") { $0.abortOperation() }, at: 1)
