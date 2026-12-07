@@ -70,6 +70,11 @@ final class AppModel {
     var preparedMessage: String?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
     var resolvedConflicts: [String] = []
+    /// Working-copy extras (`AppModel+WorkingCopy.swift`): clean sheet, rename/move/delete, restore from a commit, multi-pick.
+    var showClean = false
+    var fileAction: FileActionTarget?
+    var restoreFile: RestoreFileTarget?
+    var multiPick: MultiPickRequest?
     /// Remotes of the current repository (`AppModel+Branches.swift`).
     var remotes: [Remote] = []
     /// Set while HEAD is detached: drives the detached-HEAD banner.

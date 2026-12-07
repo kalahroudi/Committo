@@ -13,6 +13,8 @@ struct HistoryView: View {
     @State private var namePrompt: NameTarget?
     @State private var resetTarget: Commit?
     @State private var rebaseBase: Commit?
+    /// ⌘/⇧-click multi-selection for cherry-pick / revert of several commits (`MultiPickSheet.swift`).
+    @State private var picked = CommitSelection()
 
     enum NameTarget: Identifiable { case branch(Commit), tag(Commit)
         var id: String { switch self { case .branch(let c): "b\(c.hash)"; case .tag(let c): "t\(c.hash)" } } }
@@ -32,6 +34,7 @@ struct HistoryView: View {
             VStack(spacing: 0) {
                 filterBar
                 list
+                if picked.count > 1 { MultiSelectionBar(commits: pickedCommits) { picked.clear() } }
             }.frame(minHeight: 260)
             detail.frame(minHeight: 160, idealHeight: 280)
         }
@@ -43,7 +46,7 @@ struct HistoryView: View {
             guard !Task.isCancelled else { return }
             history.setFilter(d)
         }
-        .onChange(of: model.current?.url) { search = ""; author = ""; path = ""; scope = .all; selected = nil }
+        .onChange(of: model.current?.url) { search = ""; author = ""; path = ""; scope = .all; selected = nil; picked.clear() }
         .task(id: history.rows.first?.id) { if let r = model.current { await model.loadSignatures(r) } }
         .task(id: selected?.id) {
             guard let h = selected?.commit.hash, let r = model.current else { files = []; return }
@@ -132,8 +135,8 @@ struct HistoryView: View {
                             GraphLane(row: row).frame(width: laneWidth, height: 30)
                             CommitLine(row: row, signature: model.signatures[row.commit.hash])
                         }.frame(height: 30)
-                        .background(selected?.id == row.id ? Theme.accent.opacity(0.18) : .clear)
-                        .contentShape(Rectangle()).onTapGesture { selected = row }
+                        .background(selected?.id == row.id || picked.contains(row.commit.hash) ? Theme.accent.opacity(0.18) : .clear)
+                        .contentShape(Rectangle()).onTapGesture { picked.click(row.commit.hash, in: rows.map(\.commit.hash)); selected = row }
                         .contextMenu { menu(row.commit) }
                         .onAppear { if row.id == trigger { history.loadMore() } }
                     }
@@ -157,6 +160,7 @@ struct HistoryView: View {
         }
     }
 
+    var pickedCommits: [Commit] { history.rows.map(\.commit).filter { picked.contains($0.hash) } }
     /// Hands a fixup / squash target to the commit composer under Changes.
     func composeFor(_ c: Commit, squash: Bool) {
         model.composerTarget = ComposerTarget(squash: squash, hash: c.hash, subject: c.subject)
@@ -164,6 +168,14 @@ struct HistoryView: View {
     }
 
     @ViewBuilder func menu(_ c: Commit) -> some View {
+        if picked.count > 1 && picked.contains(c.hash) {
+            let n = picked.count
+            Button("Cherry-pick \(n) commits…", systemImage: "arrow.down.right.and.arrow.up.left") { model.multiPick = MultiPickRequest(commits: pickedCommits, kind: .cherryPick) }
+                .disabled(model.inProgress != nil)
+            Button("Revert \(n) commits…", systemImage: "arrow.uturn.left") { model.multiPick = MultiPickRequest(commits: pickedCommits, kind: .revert) }
+                .disabled(model.inProgress != nil)
+            Divider()
+        }
         Button("Copy hash", systemImage: "number") { model.copyToPasteboard(c.hash) }
         Button("Copy message", systemImage: "text.quote") { model.copyToPasteboard(c.subject) }
         Divider()
@@ -181,6 +193,10 @@ struct HistoryView: View {
         Divider()
         Button("Cherry-pick onto \(model.status.branch)") { model.perform("Cherry-picking \(c.shortHash)", key: "cherry-pick", success: "Cherry-picked \(c.shortHash)") { try await $0.cherryPick(c.hash) } }
         Button("Revert", systemImage: "arrow.uturn.left") { model.perform("Reverting \(c.shortHash)", key: "revert", success: "Reverted \(c.shortHash)") { try await $0.revert(c.hash) } }
+        Button("Cherry-pick with options…", systemImage: "slider.horizontal.3") { model.multiPick = MultiPickRequest(commits: [c], kind: .cherryPick) }
+            .disabled(model.inProgress != nil)
+        Button("Revert with options…", systemImage: "slider.horizontal.3") { model.multiPick = MultiPickRequest(commits: [c], kind: .revert) }
+            .disabled(model.inProgress != nil)
         Menu("Fixup / squash", systemImage: "wrench.adjustable") {
             Button("Fixup commit with staged changes", systemImage: "wrench.adjustable") {
                 model.perform("Fixup commit for \(c.shortHash)", key: "commit", success: "Fixup commit created for \(c.shortHash)") {
@@ -218,6 +234,12 @@ struct HistoryView: View {
                             Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }
                             Button("Blame…", systemImage: "person.text.rectangle") { model.showFileHistory(f.path, tab: .blame, rev: c.hash) }
                                 .disabled(f.header.contains("\ndeleted file mode"))
+                            Button("Restore this version…", systemImage: "clock.arrow.2.circlepath") {
+                                model.restoreFile = RestoreFileTarget(path: f.path, commit: c.hash, label: "\(c.shortHash) “\(c.subject)”") }
+                                .disabled(f.header.contains("\ndeleted file mode"))
+                            Button("Restore version before this commit…", systemImage: "clock.arrow.circlepath") {
+                                model.restoreFile = RestoreFileTarget(path: f.path, commit: c.hash + "^", label: "before \(c.shortHash)") }
+                                .disabled(f.header.contains("\nnew file mode") || c.parents.isEmpty)
                             Button("Copy path", systemImage: "doc.on.doc") { model.copyToPasteboard(f.path) }
                         }
                     }

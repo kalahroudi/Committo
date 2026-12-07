@@ -25,6 +25,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
   - History paging and filters: branch, author, path, message/hash.
   - File history (follows renames) and blame.
   - Stash with message or only some files, stash diff, stash to branch.
+  - Clean untracked/ignored files from a dry-run checklist; rename, move, delete; restore a file from any commit. Each saves a snapshot first (Undo, Time Machine).
+  - Cherry-pick or revert several commits at once with order, `-x`, no-commit and merge parent.
 - **Sync:**
   - Push sheet with force-with-lease that shows what the remote loses.
   - Lease offered after a rebase and on rejected pushes.
@@ -69,7 +71,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Merge / rebase | ✅ merge preview sheet: merge commit / fast-forward only / squash / rebase, before/after graph, files with result diff, conflicts with region counts, from Branches (menu, drag onto current), History and ⌘K | Provider-side merge options and ruleset locks (§7.6) | P2 |
 | Conflict resolution | ✅ banner, built-in 3-way merge editor (per-hunk choices, edit, AI suggestion, undo resolution), mine/theirs, mark resolved, external tool | — | — |
 | Interactive rebase | ✅ incl. fixup/squash commits from History and the composer | Rebase `--onto` | P2 |
-| Cherry-pick / revert | 🟡 single commit | Multi-commit selection, `-x`, merge parent | P1 |
+| Cherry-pick / revert | ✅ one or many (⌘/⇧-click in History), order, `-x`, no-commit, merge parent, conflicts to the banner, undo | — | — |
 | Reset / undo / reflog | ✅ | Undo beyond the last history change | P1 |
 | Stash | ✅ | Stash individual hunks | P2 |
 | Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice) | — | — |
@@ -78,7 +80,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Worktrees | 🟡 list, open, agent dispatch | Add / remove / prune UI | P2 |
 | Git LFS | ✅ Branches › Git LFS: track (lockable) / untrack patterns via `git lfs track/untrack`, set up the filter in a clone, download missing files with per-file progress, locks list with lock / unlock and confirmed force-unlock; git-lfs missing is said plainly with Install (Homebrew) / copy command; after an on-demand clone a notice gives the LFS size and offers the download | `git lfs prune` | P2 |
 | Pull requests | 🟡 GitHub/GitLab list and review | Create PR from branch, merge, Bitbucket (M3) | P1 |
-| Working-copy extras | ❌ | Clean untracked (dry run), rename/move/delete, restore file from commit | P1 |
+| Working-copy extras | ✅ clean with a dry-run checklist and sizes (untracked / ignored / folders), rename/move/delete, restore a file from a commit (in place or as a new file); snapshots first, Undo and Time Machine restore | — | — |
 | External diff/merge tools | 🟡 merge tool for conflicts | Diff-tool setting, open any file in it | P2 |
 | Identities / config | 🟡 signing tab | Per-repo identity profiles, hooks view | P1 |
 | Git-flow | ❌ | Branch naming presets | P2 |
@@ -92,7 +94,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 2. ~~**Merge preview** (P1)~~: done (`MergeSheet`, `GitRepository.previewIntegration(_:mode:)`, `integrate(_:mode:)`; tested equal to the real fast-forward, merge commit, squash and rebase).
 3. ~~**Commit composer** (P1)~~: done (`CommitComposer.swift` in Core and Views/Changes): templates, co-authors, message history, signoff, subject checks, fixup/squash, empty commit.
 4. ~~**Branch and remote management** (P1)~~: done. Switch sheet (`SwitchSheet`, `switchPreview` / `switchTo`), detached-HEAD banner, Remotes section with upstream (`Remotes.swift`), tag sheet with annotated / signed / move (`TagManagement.swift`).
-5. **Working-copy extras** (P1): clean with dry run, rename/move/delete, restore a file from a commit, multi-commit cherry-pick/revert.
+5. ~~**Working-copy extras** (P1)~~: done (`WorkingCopy.swift`; `CleanSheet`, `FileActionSheet`, `RestoreFileSheet`, `MultiPickSheet`). Clean with dry run, rename/move/delete, restore a file from a commit, multi-commit cherry-pick/revert.
 6. ~~**Submodules and LFS screens** (P1)~~: done. Submodules and Git LFS sections in Branches (`Submodules.swift`, `LFS.swift`, `Views/Submodules/SubmodulesLFSView.swift`), LFS size prompt and install offer after clone.
 7. **Diff upgrades** (P1): side-by-side and image diff, compare branches, content search in History.
 8. **GPG / 1Password signing and identity profiles** (P1).
