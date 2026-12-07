@@ -4,13 +4,16 @@ import CommittoCore
 
 struct BranchesView: View {
     @Environment(AppModel.self) var model
-    enum Prompt: Identifiable { case newBranch, rename(Branch), newTag
-        var id: String { switch self { case .newBranch: "new"; case .rename(let b): "rename-\(b.id)"; case .newTag: "tag" } } }
+    enum Prompt: Identifiable { case newBranch, rename(Branch), newTag, stashBranch(Stash)
+        var id: String { switch self { case .newBranch: "new"; case .rename(let b): "rename-\(b.id)"; case .newTag: "tag"; case .stashBranch(let s): "stash-\(s.id)" } } }
     enum Confirm: Identifiable { case deleteBranch(Branch), deleteRemote(Branch), dropStash(Stash), deleteTag(Tag)
         var id: String { switch self { case .deleteBranch(let b), .deleteRemote(let b): b.id; case .dropStash(let s): s.id; case .deleteTag(let t): "t-\(t.id)" } } }
     @State private var prompt: Prompt?
     @State private var confirm: Confirm?
     @State private var filter = ""
+    /// Hash of the stash whose contents are shown beside the list.
+    @State private var selectedStash: String?
+    var shownStash: Stash? { selectedStash.flatMap { h in model.stashes.first { $0.hash == h } } }
 
     func matches(_ b: Branch) -> Bool { filter.isEmpty || b.name.localizedCaseInsensitiveContains(filter) }
 
@@ -22,7 +25,16 @@ struct BranchesView: View {
                 ActionButton(title: "New Branch", symbol: "plus", key: "create-branch", help: "Create a branch from the current commit and switch to it") { prompt = .newBranch }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
             }.padding(10).background(.bar)
-            if model.loading { LoadingState(title: "Reading branches…") } else { list }
+            if model.loading { LoadingState(title: "Reading branches…") }
+            else {
+                HSplitView {
+                    list.frame(minWidth: 320)
+                    if let s = shownStash {
+                        StashDetail(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStash(s) },
+                                    onClose: { selectedStash = nil }).frame(minWidth: 520)
+                    }
+                }
+            }
         }
         .sheet(item: $prompt) { p in
             switch p {
@@ -32,6 +44,9 @@ struct BranchesView: View {
                 model.perform("Renaming", key: "rename:\(b.id)", success: "Renamed to \(n)") { try await $0.renameBranch(b.name, to: n) } }
             case .newTag: NamePrompt(title: "New tag at HEAD", placeholder: "v1.2.0", action: "Create Tag") { n in
                 model.perform("Tagging", key: "tag", success: "Tagged \(n)") { try await $0.tag(n) } }
+            case .stashBranch(let s): NamePrompt(title: "Apply stash to a new branch", placeholder: "feature/from-stash",
+                                                 message: "The branch starts at the commit the stash was made on\(s.branch.map { " (on \($0))" } ?? ""), so the stash applies cleanly; then the stash is removed.",
+                                                 action: "Create Branch") { n in model.stashToBranch(s, name: n) }
             }
         }
         .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible, presenting: confirm) { c in
@@ -41,7 +56,7 @@ struct BranchesView: View {
             case .deleteRemote(let b):
                 Button("Delete \(b.name) on the remote", role: .destructive) { model.perform("Deleting \(b.name)", key: "delete:\(b.id)", success: "Deleted \(b.name)") { try await $0.deleteRemoteBranch(b.name) } }
             case .dropStash(let s):
-                Button("Drop stash", role: .destructive) { model.perform("Dropping stash", key: "stash:\(s.ref)") { try await $0.stashDrop(s.ref) } }
+                Button("Drop stash", role: .destructive) { if selectedStash == s.hash { selectedStash = nil }; model.dropStash(s) }
             case .deleteTag(let t):
                 Button("Delete tag \(t.name)", role: .destructive) { model.perform("Deleting tag", key: "tag:\(t.name)") { try await $0.deleteTag(t.name) } }
             }
@@ -49,7 +64,7 @@ struct BranchesView: View {
             switch c {
             case .deleteBranch: Text("If it has unmerged commits you'll be asked again. You can restore it from Time Machine.")
             case .deleteRemote: Text("Removes the branch for everyone using this remote.")
-            case .dropStash: Text("The stashed changes are gone (recoverable only with git fsck).")
+            case .dropStash(let s): Text("“\(s.message)” and its \(s.fileCount.map { "\($0) " } ?? "")changed files are deleted (recoverable only with git fsck).")
             case .deleteTag: Text("Deletes the local tag only.")
             }
         }
@@ -77,20 +92,17 @@ struct BranchesView: View {
     }
 
     var list: some View {
-        List {
+        List(selection: $selectedStash) {
             SwiftUI.Section("Local") { ForEach(model.branches.filter { !$0.isRemote && matches($0) }) { branchRow($0) } }
             let remote = model.branches.filter { $0.isRemote && matches($0) && !$0.name.hasSuffix("/HEAD") }
             if !remote.isEmpty { SwiftUI.Section("Remote") { ForEach(remote) { branchRow($0) } } }
             if !model.stashes.isEmpty {
-                SwiftUI.Section("Stashes") {
+                SwiftUI.Section {
                     ForEach(model.stashes) { s in
-                        HStack { Image(systemName: "tray.full").foregroundStyle(.secondary); Text(s.message).lineLimit(1); Spacer()
-                            if model.ops.isRunning("stash:\(s.ref)") { ProgressView().controlSize(.mini) }
-                            Button("Apply") { model.perform("Applying stash", key: "stash:\(s.ref)", success: "Stash applied") { try await $0.stashApply(s.ref) } }
-                            Button("Pop") { model.perform("Popping stash", key: "stash:\(s.ref)", success: "Stash applied and removed") { try await $0.stashPop(s.ref) } }
-                            Button("Drop…", role: .destructive) { confirm = .dropStash(s) }
-                        }.buttonStyle(.link).disabled(model.ops.isRunning("stash:\(s.ref)"))
+                        StashRow(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStash(s) }).tag(s.hash)
                     }
+                } header: {
+                    HStack { Text("Stashes"); Spacer(); Button("Stash changes…") { model.showStash = true }.buttonStyle(.link).font(.caption).disabled(model.status.isClean) }
                 }
             }
             if model.worktrees.count > 1 {
