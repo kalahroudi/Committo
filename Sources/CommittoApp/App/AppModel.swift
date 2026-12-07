@@ -89,6 +89,14 @@ final class AppModel {
     var namingDetached = false
     /// Fixup / squash target handed from History to the commit composer (`Views/Changes/CommitComposer.swift`).
     var composerTarget: ComposerTarget?
+    /// Top-level submodules of the current repository (`AppModel+SubmodulesLFS.swift`).
+    var submodules: [Submodule] = []
+    /// Git LFS patterns, files and setup; nil until read.
+    var lfs: LFSOverview?
+    /// Locks from the LFS server, loaded on request (a network call); nil until loaded.
+    var lfsLocks: [LFSLock]?
+    /// Track-pattern sheet (Branches › Git LFS, ⌘K).
+    var lfsTrackRequest: LFSTrackRequest?
 
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false
@@ -125,7 +133,7 @@ final class AppModel {
             current = GitRepository(url: url)
             history.reset(for: current)
             status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
-            remotes = []; detached = nil
+            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil
             signatures = [:]; lastFetch = nil; loading = true; fileHistory = nil; selectedFile = nil
         }
         if show { openMainWindow?(); closePopover?() }
@@ -169,11 +177,13 @@ final class AppModel {
         async let rl = try? r.reflog()
         async let rm = try? r.remoteList()
         async let dh = r.detachedHead()
+        async let sm = try? r.submoduleList()
+        async let lf = r.lfsOverview()
         let (_, s2, t, w, rf) = await (log, sh, tg, wt, rl)
-        let (rms, det) = await (rm, dh)
+        let (rms, det, sms, lfo) = await (rm, dh, sm, lf)
         guard current?.url == r.url else { return }
         stashes = s2 ?? []; tags = t ?? []; worktrees = w ?? []; reflog = rf ?? []
-        remotes = rms ?? []; detached = det
+        remotes = rms ?? []; detached = det; submodules = sms ?? []; lfs = lfo
         loading = false
 
         let scanned = await AgentLens.scan(r)
@@ -391,19 +401,19 @@ final class AppModel {
         let name = remote.split(separator: "/").last.map { String($0).replacingOccurrences(of: ".git", with: "") } ?? "repo"
         let dest = parent.appendingPathComponent(name)
         ops.run("clone:\(remote)", "Cloning \(name)", serial: false, cancellable: true, success: "Cloned \(name)") { [weak self] a in
-            var notes: [String] = []
+            var notes: [String] = [], lfsInstalled: Bool?
             for try await event in Clone.run(remote, into: dest, options: options) {
                 switch event {
                 case .progress(let line):
                     if let p = GitProgress.parse(line) { a.progress = p.fraction; a.detail = p.phase } else { a.detail = String(line.prefix(80)) }
-                case .lfsDetected(let installed):
-                    if !installed && options.lfs != .onDemand { notes.append("This repository uses Git LFS but git-lfs isn't installed, so large files stay as small pointer files. Install it with `brew install git-lfs`.") }
+                case .lfsDetected(let installed): lfsInstalled = installed
                 case .submodule(let r): a.detail = "Submodule \(r.path)"; if let e = r.error { notes.append("Submodule \(r.path) failed: \(e)") }
                 case .finished: a.progress = 1
                 }
             }
             for n in notes { self?.ops.post(Notice(kind: .info, title: n)) }
             await self?.open(dest, show: true)
+            if let lfsInstalled { await self?.offerLFSAfterClone(GitRepository(url: dest), installed: lfsInstalled, mode: options.lfs) }
         }
     }
 

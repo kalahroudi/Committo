@@ -125,6 +125,8 @@ struct BranchesView: View {
                 }
             } header: { HStack { Text("Tags"); Spacer(); Button("New tag…", systemImage: "tag") { model.tagSheet = TagSheetRequest(mode: .create) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("New tag…") } }
             RemotesSection()
+            SubmodulesSection()
+            LFSSection()
         }
     }
 

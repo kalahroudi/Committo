@@ -38,3 +38,31 @@ extension CommandPalette {
         return a
     }
 }
+
+extension CommandPalette {
+    /// ⌘K entries for submodules and Git LFS.
+    var submoduleAndLFSActions: [PaletteAction] {
+        var a: [PaletteAction] = []
+        if !model.submodules.isEmpty {
+            a.append(.init(title: "Update all submodules", symbol: "arrow.down.circle", key: AppModel.submoduleKey(nil)) { $0.updateSubmodules() })
+            a.append(.init(title: "Sync submodule URLs", symbol: "link", key: "submodule-sync") { $0.syncSubmodules() })
+            for s in model.submodules.prefix(20) where s.initialised {
+                a.append(.init(title: "Open submodule \(s.path)", symbol: "arrow.up.forward.app") { $0.openSubmodule(s) })
+            }
+        }
+        guard let lfs = model.lfs else { return a }
+        if lfs.installed {
+            a.append(.init(title: "Track files with Git LFS…", symbol: "plus", key: "lfs-track") { $0.lfsTrackRequest = LFSTrackRequest() })
+            if !lfs.missing.isEmpty {
+                a.append(.init(title: "Download \(lfs.missing.count) missing LFS files", symbol: "icloud.and.arrow.down", key: "lfs-pull") { $0.lfsDownloadMissing() })
+            }
+            if !lfs.patterns.isEmpty {
+                a.append(.init(title: "Lock a file (Git LFS)…", symbol: "lock") { $0.pickFileToLock() })
+                a.append(.init(title: "Show LFS locks", symbol: "lock.rectangle.stack", key: "lfs-locks") { $0.pane = .branches; $0.loadLFSLocks() })
+            }
+        } else if !lfs.patterns.isEmpty {
+            a.append(.init(title: "Install git-lfs", symbol: "arrow.down.app", key: "lfs-install") { $0.installGitLFS() })
+        }
+        return a
+    }
+}
