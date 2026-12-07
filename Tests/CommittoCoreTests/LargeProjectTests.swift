@@ -94,6 +94,20 @@ final class LargeProjectTests: XCTestCase {
         XCTAssertFalse(hasCommits)
     }
 
+    /// With git-lfs: patterns land in .gitattributes. Without it: a clear refusal instead of committing large files whole.
+    func testPrepareProjectTracksLFSPatternsOrRefusesClearly() async throws {
+        try makeProject(files: 1)
+        var plan = ProjectSetupPlan(); plan.lfsTrack = ["*.psd"]
+        if Shell.which("git-lfs") != nil {
+            _ = try await GitRepository.prepareProject(at: dir, plan: plan)
+            let attrs = try String(contentsOf: dir.appendingPathComponent(".gitattributes"), encoding: .utf8)
+            XCTAssertTrue(attrs.contains("*.psd filter=lfs"), attrs)
+        } else {
+            do { _ = try await GitRepository.prepareProject(at: dir, plan: plan); XCTFail("must refuse without git-lfs") }
+            catch let e as EngineError { XCTAssertTrue(e.message.contains("Git LFS is not installed"), e.message) }
+        }
+    }
+
     func testMergeConflictResolveAndContinue() async throws {
         try await git("init", "-q", "-b", "main"); try await configure()
         let repo = GitRepository(url: dir)
