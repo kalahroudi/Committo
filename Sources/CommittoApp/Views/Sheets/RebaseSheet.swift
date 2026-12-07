@@ -82,11 +82,14 @@ struct RebaseSheet: View {
         dismiss()
         model.perform("Rebasing", key: "rebase") { r in
             switch try await r.interactiveRebase(onto: onto, plan: steps) {
-            case .completed(_, let backup, let needsForce, _):
-                await MainActor.run {
-                    model.ops.post(Notice(kind: .success, title: "Rebase finished",
-                                          suggestion: needsForce ? "These commits were already pushed: push with lease to update the remote." : nil,
-                                          details: backup.map { "Backup saved as \($0)" }))
+            case .completed(_, let backup, let needsForce, let expected):
+                let details = backup.map { "Backup saved as \($0)" }
+                if needsForce {
+                    // Offer the lease push on the remote SHA seen before the rebase; the push sheet shows what the remote loses.
+                    await model.offerLeasePushIfRewritten(r, expected: expected, title: "Rebase finished", details: details)
+                }
+                if !model.ops.notices.contains(where: { $0.title == "Rebase finished" }) {
+                    model.ops.post(Notice(kind: .success, title: "Rebase finished", details: details))
                 }
             case .stopped(let state):
                 await MainActor.run {

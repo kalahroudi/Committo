@@ -28,7 +28,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 | Discard | ✓ | ✅ with confirmation | — | — |
 | Commit, amend | ✓ | ✅ message kept until git accepts it | — | Commit templates, co-author picker, message history (P1) |
 | Signing (SSH/GPG) | ✓ | 🟡 SSH done | P1 | GPG and 1Password signing |
-| Fetch / pull / push | ✓ | ✅ live state, ahead/behind badges, publish for new branches, plain-language errors | — | Push to a chosen remote/branch, force-with-lease button (engine done) (P1) |
+| Fetch / pull / push | ✓ | ✅ live state, ahead/behind badges, publish for new branches, plain-language errors; push sheet (⌥-click / chevron / ⌘K “Push to…”): remote, remote branch, upstream, tags, force-with-lease that lists what the remote loses first (never plain `--force`, old tip kept as backup ref); rejected pushes say why (rewritten here → “Push with lease…”, remote ahead → pull buttons); pull chevron: rebase / merge / ff-only and per-repo default (`pull.rebase`) | — | Push several branches at once (P2) |
 | Auto-fetch | ✓ | ✅ every 5/10/30 min or never | — | — |
 | History graph | ✓ | ✅ lane graph, filter, signatures, agent badges | — | Paging past 400 commits, filter by branch/path/author UI (P0 for big histories) |
 | Commit details | ✓ | ✅ with loading state | — | Side-by-side diff, image diff (P2) |
@@ -37,7 +37,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 | Remote branches | ✓ | ✅ check out as tracking branch, delete on remote | — | — |
 | Merge / rebase | ✓ | ✅ | — | Merge preview before running (mock exists) (P1) |
 | Conflict wizard | ✓ | ✅ in-progress banner (Continue/Skip/Abort), use mine/theirs, mark resolved (refuses markers), merge tool | — | Built-in 3-way merge editor (M2) |
-| Interactive rebase | ✓ (drag in history) | ✅ plan sheet: reorder, pick/reword/edit/squash/fixup/drop, autosquash, preview, backup | — | Force-push-with-lease prompt after rewrite (P1) |
+| Interactive rebase | ✓ (drag in history) | ✅ plan sheet: reorder, pick/reword/edit/squash/fixup/drop, autosquash, preview, backup; “Push with lease…” offered when rewritten commits were already pushed (lease on the SHA seen before the rebase) | — | — |
 | Cherry-pick / revert | ✓ | ✅ | — | Multi-commit selection (P2) |
 | Reset | ✓ | ✅ soft/mixed/hard with plain wording | — | — |
 | Undo | ✓ (⌘Z) | ✅ ⌥⌘Z (plain ⌘Z stays text undo) | — | Undo for more than the last history change (P1) |
@@ -51,7 +51,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 | Pull requests | ✓ | 🟡 GitHub/GitLab list and review | P1 | Create PR from branch, merge, Bitbucket |
 | External diff/merge tools | ✓ | 🟡 `merge.tool` for conflicts | P2 | Diff tool setting, open any file in it |
 | Command palette | Quick Actions | ✅ ⌘K, arrow keys, running state | — | — |
-| Keyboard navigation | ✓ | ✅ ⌘1–9 panes, ⇧⌘F/L/P, ⌘R, ⌘O | — | Shortcut list in Help (P2) |
+| Keyboard navigation | ✓ | ✅ ⌘1–9 panes, ⇧⌘F/L/P, ⌥⇧⌘P push options, ⌘R, ⌘O | — | Shortcut list in Help (P2) |
 | Patches | ✓ | 🟡 copy commit as patch | P2 | Apply patch file |
 | Git config / identities | ✓ | 🟡 signing tab | P1 | Per-repo identity profiles |
 
@@ -59,7 +59,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 
 1. **History paging and filters** (P0): load more on scroll, filter by branch/author/path; Core `log` already takes those arguments.
 2. **File history and blame sheet** (P1): engine exists.
-3. **Push options** (P1): choose remote/branch, force-with-lease after a rebase (`pushRewritten` exists).
+3. ~~**Push options** (P1)~~: done — push sheet, force-with-lease with loss preview, lease offers after rebase and rejected pushes, pull strategies and per-repo default.
 4. **Stash with message, stash diff, partial stash** (P1).
 5. **Commit composer extras** (P1): templates, co-authors, message history.
 6. **Merge preview** (P1): mock 3b exists; runs `merge-tree` without touching the work tree.

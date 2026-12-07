@@ -15,10 +15,11 @@ public enum GitErrorExplainer {
          "Can't reach the remote", "Check your network or VPN, then try again."),
         (["Authentication failed", "Permission denied (publickey)", "could not read Username", "403", "Repository not found"],
          "The remote refused your credentials", "Check the account in Settings → Accounts, or your SSH key."),
-        (["[rejected]", "non-fast-forward", "fetch first", "Updates were rejected"],
-         "The remote has commits you don't have", "Pull first, then push again."),
+        // Before "[rejected]": a refused lease is reported as "[rejected] … (stale info)".
         (["stale info", "--force-with-lease"],
          "The remote branch moved since you last fetched", "Fetch, look at what changed, then push again."),
+        (["[rejected]", "non-fast-forward", "fetch first", "Updates were rejected"],
+         "The remote has commits you don't have", "Pull first, then push again."),
         (["Not possible to fast-forward", "Diverging branches", "have diverged"],
          "Your branch and the remote have both moved on", "Pull with rebase, or merge the remote branch."),
         (["would be overwritten by", "Please commit your changes or stash them"],
