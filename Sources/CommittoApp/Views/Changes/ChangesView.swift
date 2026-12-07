@@ -162,6 +162,7 @@ struct RowAction: View {
             .background(hover ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }.buttonStyle(PressableStyle()).onHover { hover = $0 }.help(running ? "Working…" : help)
+        .accessibilityLabel(help)
     }
 }
 

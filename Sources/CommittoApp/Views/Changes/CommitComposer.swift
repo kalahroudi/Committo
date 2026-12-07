@@ -59,6 +59,10 @@ struct CommitComposerView: View {
         .padding(10).background(.bar)
         .task(id: model.current?.url) { await loadRepository() }
         .task(id: "\(model.current?.url.path ?? "")#\(model.statusVersion)") { await loadRecent() }
+        // A message prepared elsewhere (squash merge from the Merge sheet); a typed draft goes to the history first.
+        .onChange(of: model.preparedMessage, initial: true) { _, m in
+            if let m { replaceMessage(m); pristineTemplate = nil; fromCommentTemplate = false; model.preparedMessage = nil }
+        }
         .onChange(of: amend) { _, on in if on { loadLastMessage() } else { keepMessage = false } }
     }
 

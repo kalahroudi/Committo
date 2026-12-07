@@ -170,6 +170,15 @@ struct HistoryView: View {
         Button("New branch here…", systemImage: "arrow.triangle.branch") { namePrompt = .branch(c) }
         Button("Tag here…", systemImage: "tag") { namePrompt = .tag(c) }
         Divider()
+        let tips = branchTips(c)
+        ForEach(tips, id: \.self) { b in
+            Button("Merge \(b) into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(b) }
+        }
+        if tips.isEmpty, !c.refs.contains(where: { $0.hasPrefix("HEAD") }) {
+            Button("Merge this commit into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(c.hash) }
+        }
+        if let b = tips.first { Button("Rebase \(model.status.branch) onto \(b)…", systemImage: "arrow.triangle.capsulepath") { model.showMerge(b, mode: .rebase) } }
+        Divider()
         Button("Cherry-pick onto \(model.status.branch)") { model.perform("Cherry-picking \(c.shortHash)", key: "cherry-pick", success: "Cherry-picked \(c.shortHash)") { try await $0.cherryPick(c.hash) } }
         Button("Revert", systemImage: "arrow.uturn.left") { model.perform("Reverting \(c.shortHash)", key: "revert", success: "Reverted \(c.shortHash)") { try await $0.revert(c.hash) } }
         Menu("Fixup / squash", systemImage: "wrench.adjustable") {
@@ -185,6 +194,13 @@ struct HistoryView: View {
         Button("Copy as patch", systemImage: "doc.plaintext") { model.perform("Exporting patch", key: "patch:\(c.hash)", success: "Patch copied") { r in let p = try await r.exportPatch(c.hash); await MainActor.run { model.copyToPasteboard(p) } } }
         Divider()
         Button("Reset \(model.status.branch) to here…", role: .destructive) { resetTarget = c }
+    }
+
+    /// Branches (local first) whose tip is this commit, other than the current one.
+    func branchTips(_ c: Commit) -> [String] {
+        let names = c.refs.map { $0.hasPrefix("HEAD -> ") ? "" : $0 }.filter { !$0.isEmpty && !$0.hasPrefix("tag: ") && $0 != "HEAD" && !$0.hasSuffix("/HEAD") }
+        let known = Set(model.branches.filter { !$0.isCurrent }.map(\.name))
+        return names.filter { known.contains($0) }.sorted { ($0.contains("/") ? 1 : 0, $0) < ($1.contains("/") ? 1 : 0, $1) }
     }
 
     @ViewBuilder var detail: some View {
