@@ -137,6 +137,10 @@ struct FileHistorySheet: View {
                 Divider()
                 Button("Blame at this commit", systemImage: "person.text.rectangle") { blameAt = [BlameAnchor(rev: c.hash, path: rev.path, label: c.shortHash)]; selectedCommit = nil; tab = .blame }
                     .disabled(rev.change == .deleted)
+                Button("Restore this version…", systemImage: "clock.arrow.2.circlepath") {
+                    let t = RestoreFileTarget(path: rev.path, commit: c.hash, label: "\(c.shortHash) “\(c.subject)”")
+                    dismiss(); model.afterPalette { model.restoreFile = t }
+                }.disabled(rev.change == .deleted)
             }
             if open {
                 Group {

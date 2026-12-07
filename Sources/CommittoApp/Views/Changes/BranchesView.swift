@@ -191,6 +191,7 @@ struct ReflogView: View {
                 Button("Restore to new branch", systemImage: "arrow.uturn.backward.circle") { model.perform("Restoring", key: "restore:\(e.hash)", success: "Restored to restore-\(e.hash.prefix(7))") { try await $0.createBranch("restore-\(e.hash.prefix(7))", from: e.hash) } }
                     .buttonStyle(.link).disabled(model.ops.isRunning("restore:\(e.hash)"))
             }
-        }.overlay { if model.reflog.isEmpty { EmptyState(symbol: "clock.arrow.circlepath", title: "Nothing to recover", message: "The reflog shows every place HEAD has been — lost commits show up here.") } }
+        }.safeAreaInset(edge: .top, spacing: 0) { FileSnapshotsStrip() }
+        .overlay { if model.reflog.isEmpty { EmptyState(symbol: "clock.arrow.circlepath", title: "Nothing to recover", message: "The reflog shows every place HEAD has been — lost commits show up here.") } }
     }
 }

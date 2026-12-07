@@ -25,6 +25,10 @@ struct MainWindow: View {
         .sheet(item: $model.pushRequest) { PushSheet(request: $0) }
         .sheet(item: $model.fileHistory) { FileHistorySheet(target: $0) }
         .sheet(item: $model.mergeEditor) { MergeEditorSheet(target: $0) }
+        .sheet(isPresented: $model.showClean) { CleanSheet() }
+        .sheet(item: $model.fileAction) { FileActionSheet(target: $0) }
+        .sheet(item: $model.restoreFile) { RestoreFileSheet(target: $0) }
+        .sheet(item: $model.multiPick) { MultiPickSheet(request: $0) }
         .sheet(item: $model.mergeRequest) { MergeSheet(request: $0) }
         .sheet(item: $model.switchRequest) { SwitchSheet(request: $0) }
         .sheet(item: $model.tagSheet) { TagSheet(request: $0) }
@@ -347,6 +351,7 @@ struct CommandPalette: View {
             .init(title: "Stage all changes", symbol: "plus.circle", key: "stage-all") { $0.stageAllWithProgress() },
             .init(title: "Stash changes…", symbol: "tray.and.arrow.down", key: "stash") { $0.showStash = true },
             .init(title: "Stash everything now", symbol: "tray.and.arrow.down.fill", key: "stash") { $0.saveStash() },
+            .init(title: "Clean untracked files…", symbol: "xmark.bin", key: "clean") { m in m.afterPalette { m.showClean = true } },
             .init(title: "Open repository…", symbol: "folder", hint: "⌘O") { $0.pickFolderAndOpen() },
             .init(title: "Switch repository…", symbol: "shippingbox", hint: "⇧⌘O") { $0.showRepoSwitcher = true },
             .init(title: "Clone repository…", symbol: "square.and.arrow.down") { $0.showClone = true },
@@ -368,6 +373,10 @@ struct CommandPalette: View {
             let name = (f as NSString).lastPathComponent
             a.insert(.init(title: "Show history of \(name)", symbol: "clock.arrow.circlepath") { $0.showFileHistory(f, afterDismiss: true) }, at: 0)
             a.insert(.init(title: "Blame \(name)", symbol: "text.line.first.and.arrowtriangle.forward") { $0.showFileHistory(f, tab: .blame, afterDismiss: true) }, at: 1)
+            if model.status.changes.first(where: { $0.path == f })?.kind != .untracked {
+                a.insert(.init(title: "Rename or move \(name)…", symbol: "pencil.and.list.clipboard", key: "move:\(f)") { m in m.afterPalette { m.fileAction = .move(f) } }, at: 2)
+                a.insert(.init(title: "Delete \(name)…", symbol: "trash", key: "delete:\(f)") { m in m.afterPalette { m.fileAction = .delete(f) } }, at: 3)
+            }
         }
         for (i, f) in model.conflictedPaths.prefix(20).enumerated() {
             a.insert(.init(title: "Resolve \((f as NSString).lastPathComponent)…", symbol: "arrow.triangle.merge") { $0.openMergeEditor(f, afterDismiss: true) }, at: i)
