@@ -136,7 +136,7 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 | Bitbucket / Azure DevOps / Gitea | Auth + clone only; PR API not implemented |
 | Daily-driver UI: operation states and queue, activity bar with progress/cancel, notices, repo switcher, ⌘1–9 / ⌘K navigation, clone and Add Project sheets, conflict resolution banner, interactive rebase sheet, named branch/tag prompts, reset modes | **Built and compiled**; verified by hand on macOS (toolbar state, activity bar). See [design/TOWER-PARITY.md](design/TOWER-PARITY.md) for what is left |
 | `committo-engine` (Rust): large-project scan and staging with progress | **Built and tested** (cargo test + Swift tests); bundled universal by `Scripts/bundle.sh`; app falls back to plain git without it |
-| Git-flow, GPG UI, submodule UI, file history/blame UI, branch comparison, stash diff | Engine has some (blame, submodules, patch export, worktrees); UI not built |
+| Git-flow, GPG UI, submodule UI, branch comparison, stash diff | Engine has some (submodules, patch export, worktrees); UI not built |
 | Advanced workflows: stacked branches, automatic branch cleanup, PR-based merge detection, self-hosted provider presets | Not started |
 | Agent CLI flags (Codex, Gemini, Aider, Command Code, dsh) | Defaults are best guesses — verify with each tool's `--help` |
 | LAN CI runner | HTTP + token only (no TLS); remote runs need the work pushed to `origin` |

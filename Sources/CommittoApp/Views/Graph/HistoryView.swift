@@ -183,6 +183,12 @@ struct HistoryView: View {
                     if loadingFiles { HStack { ProgressView().controlSize(.small); Text("Loading files…").font(.caption).foregroundStyle(.secondary) } }
                     ForEach(files) { f in
                         DisclosureGroup { DiffMini(diff: f) } label: { HStack { Text(f.path).font(.system(size: 12, design: .monospaced)); Spacer(); Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red) }.font(.caption) }
+                        .contextMenu {
+                            Button("Show file history…") { model.showFileHistory(f.path) }
+                            Button("Blame…") { model.showFileHistory(f.path, tab: .blame, rev: c.hash) }
+                                .disabled(f.header.contains("\ndeleted file mode"))
+                            Button("Copy path") { model.copyToPasteboard(f.path) }
+                        }
                     }
                 }.padding(14)
             }
