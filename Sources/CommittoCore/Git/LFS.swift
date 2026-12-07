@@ -277,7 +277,7 @@ extension GitRepository {
             let task = Task {
                 guard GitLFS.isInstalled else { cont.finish(throwing: LFSError.notInstalled); return }
                 let file = FileManager.default.temporaryDirectory.appendingPathComponent("committo-lfs-\(UUID().uuidString).progress")
-                FileManager.default.createFile(atPath: file.path, contents: nil)
+                _ = FileManager.default.createFile(atPath: file.path, contents: nil)
                 defer { try? FileManager.default.removeItem(at: file) }
                 let poll = Task {
                     var last: LFSProgress?
