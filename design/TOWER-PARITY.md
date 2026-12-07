@@ -56,7 +56,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 |---|---|---|---|
 | Open / recent repos | ✅ switcher, popover, ⌘K | Groups and pinning (`RepoStore.togglePin` exists) | P2 |
 | Multiple windows / tabs | ❌ | One window per repo | P2 |
-| Clone | ✅ | Pick from account repo lists; LFS size prompt and git-lfs install offer | P1 |
+| Clone | ✅ incl. LFS size prompt (on-demand clones) and git-lfs install offer | Pick from account repo lists | P1 |
 | Add existing folder / init | ✅ | — | — |
 | Status, stage, discard | ✅ incl. line/hunk staging | Folder tree view | P1 |
 | Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
@@ -74,9 +74,9 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Stash | ✅ | Stash individual hunks | P2 |
 | Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice) | — | — |
 | Remotes | ✅ list with fetch/push URLs; add / rename / remove (names the tracking branches affected) / change fetch or push URL, validated as you type; prune on fetch per remote; fetch one remote | — | — |
-| Submodules | 🟡 at clone time | Submodule list with update / open / sync | P1 |
+| Submodules | ✅ Branches › Submodules: path, URL (flags a changed URL), recorded vs checked-out commit, modified / untracked / not-initialised badges; init + update recursively (per-submodule progress, failures listed with Retry), sync URLs, open in Committo, reveal in Finder | Add / remove submodule; keep in step on pull and switch | P2 |
 | Worktrees | 🟡 list, open, agent dispatch | Add / remove / prune UI | P2 |
-| Git LFS | 🟡 clone modes, track at setup | Track/untrack, lock/unlock, fetch missing | P1 |
+| Git LFS | ✅ Branches › Git LFS: track (lockable) / untrack patterns via `git lfs track/untrack`, set up the filter in a clone, download missing files with per-file progress, locks list with lock / unlock and confirmed force-unlock; git-lfs missing is said plainly with Install (Homebrew) / copy command; after an on-demand clone a notice gives the LFS size and offers the download | `git lfs prune` | P2 |
 | Pull requests | 🟡 GitHub/GitLab list and review | Create PR from branch, merge, Bitbucket (M3) | P1 |
 | Working-copy extras | ❌ | Clean untracked (dry run), rename/move/delete, restore file from commit | P1 |
 | External diff/merge tools | 🟡 merge tool for conflicts | Diff-tool setting, open any file in it | P2 |
@@ -93,7 +93,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 3. ~~**Commit composer** (P1)~~: done (`CommitComposer.swift` in Core and Views/Changes): templates, co-authors, message history, signoff, subject checks, fixup/squash, empty commit.
 4. ~~**Branch and remote management** (P1)~~: done. Switch sheet (`SwitchSheet`, `switchPreview` / `switchTo`), detached-HEAD banner, Remotes section with upstream (`Remotes.swift`), tag sheet with annotated / signed / move (`TagManagement.swift`).
 5. **Working-copy extras** (P1): clean with dry run, rename/move/delete, restore a file from a commit, multi-commit cherry-pick/revert.
-6. **Submodules and LFS screens** (P1): submodule list (update / open / sync); LFS track, locks, fetch missing; size prompt at clone.
+6. ~~**Submodules and LFS screens** (P1)~~: done. Submodules and Git LFS sections in Branches (`Submodules.swift`, `LFS.swift`, `Views/Submodules/SubmodulesLFSView.swift`), LFS size prompt and install offer after clone.
 7. **Diff upgrades** (P1): side-by-side and image diff, compare branches, content search in History.
 8. **GPG / 1Password signing and identity profiles** (P1).
 9. **P2 polish:**

@@ -29,6 +29,7 @@ struct MainWindow: View {
         .sheet(item: $model.switchRequest) { SwitchSheet(request: $0) }
         .sheet(item: $model.tagSheet) { TagSheet(request: $0) }
         .sheet(item: $model.remoteSheet) { RemoteSheet(request: $0) }
+        .sheet(item: $model.lfsTrackRequest) { LFSTrackSheet(request: $0) }
         .sheet(item: $model.forkSheet) { mode in
             if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
         }
@@ -383,6 +384,7 @@ struct CommandPalette: View {
             PaletteAction(title: "Switch to \(b.name)", symbol: "arrow.triangle.branch", key: AppModel.switchKey(.branch(b.name))) { $0.requestSwitch(.branch(b.name)) }
         }
         a += branchAndRemoteActions
+        a += submoduleAndLFSActions
         for st in model.stashes.prefix(10) {
             a.append(PaletteAction(title: "Pop stash “\(st.message)”", symbol: "tray.and.arrow.up.fill", key: model.stashKey(st)) { $0.applyStash(st, pop: true) })
             a.append(PaletteAction(title: "Apply stash “\(st.message)”", symbol: "tray.and.arrow.up", key: model.stashKey(st)) { $0.applyStash(st, pop: false) })

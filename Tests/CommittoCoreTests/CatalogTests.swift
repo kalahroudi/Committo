@@ -421,14 +421,17 @@ final class CatalogCoverageTests: XCTestCase {
         "Stats, contributors, describe": ["CatalogTests.testStatsCountContributorsAndDays"],
         "Create: lightweight, annotated, signed": ["CatalogTests.testTagsLightweightAndAnnotated", "BranchRemoteTests.testAnnotatedTagKeepsMultilineMessage", "BranchRemoteTests.testSignedTagNeedsAKeyAndVerifiesWithOne"],
         "Push, delete, move": ["CatalogTests.testTagPushAndDelete", "BranchRemoteTests.testMoveTagKeepsAnnotationAndBacksUpTheOldTag", "BranchRemoteTests.testMovingAPushedTagForcePushesWithLeaseAndStopsIfTheRemoteMoved"],
-        "Submodules: add, update, sync, remove": ["CloneTests.testSubmodulesAreInitialisedAndReportedClean", "CloneTests.testSubmoduleStatusParsing"],
+        "Submodules: add, update, sync, remove": ["CloneTests.testSubmodulesAreInitialisedAndReportedClean", "CloneTests.testSubmoduleStatusParsing", "SubmoduleLFSTests.testUpdateInitialisesEachSubmoduleAndOneFailureDoesNotStopTheOthers", "SubmoduleLFSTests.testSyncCopiesAChangedURLIntoTheConfig"],
+        "Submodule list: URL, recorded vs checked-out commit, dirty or uninitialised, open in Committo, reveal in Finder": ["SubmoduleLFSTests.testListShowsURLCommitsAndDirtyState", "SubmoduleLFSTests.testNoSubmodulesIsAnEmptyList", "SubmoduleLFSTests.testSubmoduleParsers"],
+        "Initialise submodules in an existing clone; keep them in step on pull and switch": ["SubmoduleLFSTests.testUpdateInitialisesEachSubmoduleAndOneFailureDoesNotStopTheOthers"],
         "Worktrees: add, remove, lock, prune": ["CatalogTests.testWorktreeAddListAndRemove"],
         "Signing: SSH, GPG, 1Password": ["SigningTests.testConfigureLocalThenSignedCommitVerifies", "SigningTests.testUnsignedAndUnknownKeyAreDistinguished"],
         "Export: ZIP, patch, bundle": ["CatalogTests.testPatchCreateAndApply"],
         "Import existing": ["LargeProjectTests.testPrepareProjectWritesIgnoresOnceAndOptimizes", "LargeProjectTests.testEngineStagesEverythingWithProgress"],
         "Add, rename, remove, change URL": ["ForkTests.testConfigureForkAddsUpstreamTracksItAndPushesToOrigin", "BranchRemoteTests.testAddRenameSetURLAndRemove", "BranchRemoteTests.testRemoveImpactNamesTrackingBranchesAndUnsetsThem", "BranchRemoteTests.testNameAndURLValidation"],
         "Push rejected: pull with rebase, or merge": ["PushTests.testSomeoneElsesCommitsAreRemoteAheadNotRewritten", "PushTests.testAmendedCommitIsRewrittenAndLeasePushReplacesIt"],
-        "LFS: track, pull, lock": ["LargeProjectTests.testPrepareProjectTracksLFSPatternsOrRefusesClearly"],
+        "LFS: track, pull, lock": ["LargeProjectTests.testPrepareProjectTracksLFSPatternsOrRefusesClearly", "SubmoduleLFSTests.testTrackAndUntrackEditGitattributes", "SubmoduleLFSTests.testPatternsAreReadWithoutGitLFS", "SubmoduleLFSTests.testLFSPatternParsing", "SubmoduleLFSTests.testDownloadFetchesMissingObjectsWithProgress", "SubmoduleLFSTests.testLFSFilesLocksAndProgressParsing"],
+        "LFS in an existing repo: fetch missing files, prune old ones, list locks": ["SubmoduleLFSTests.testDownloadFetchesMissingObjectsWithProgress", "SubmoduleLFSTests.testLFSFilesLocksAndProgressParsing"],
     ]
 
     struct Row { let area: String, operation: String, engine: String }

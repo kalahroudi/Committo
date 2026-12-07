@@ -111,6 +111,18 @@ public enum GitLFS {
         return Shell.stream(exe, Array(c.dropFirst()), env: ["HOMEBREW_NO_AUTO_UPDATE": "1"])
     }
 
+    /// Extensions that are usually big binaries and a good fit for LFS (used for suggestions).
+    public static func likelyBinary(_ ext: String) -> Bool {
+        let e = ext.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "*."))
+        return binaryExtensions.contains(e)
+    }
+    static let binaryExtensions: Set<String> = [
+        "psd", "psb", "ai", "sketch", "fig", "xd", "tif", "tiff", "exr", "hdr", "raw", "cr2", "nef", "dng", "blend", "fbx", "obj", "max", "ma", "mb",
+        "c4d", "uasset", "umap", "unitypackage", "wav", "aif", "aiff", "flac", "mp3", "ogg", "mp4", "mov", "avi", "mkv", "webm", "m4v",
+        "zip", "gz", "tgz", "7z", "rar", "xz", "bz2", "dmg", "iso", "pkg", "jar", "apk", "ipa", "bin", "dll", "so", "dylib", "a", "lib", "exe",
+        "pdf", "ttf", "otf", "woff", "woff2", "sqlite", "db", "parquet", "h5", "onnx", "pt", "pth", "ckpt", "safetensors", "gguf", "npz", "npy",
+    ]
+
     // MARK: Parsing (pure)
 
     /// Lines of a `.gitattributes` file that set `filter=lfs`. `dir` is the file's folder relative to the root ("" for the root).
@@ -197,15 +209,17 @@ extension GitRepository {
         let installed = GitLFS.isInstalled
         async let patterns = lfsPatterns()
         async let filter = Shell.run("git", ["config", "--get", "filter.lfs.clean"], cwd: url)
+        let found = await patterns
         var version: String?, files: [LFSFile] = []
         if installed {
             version = (try? await git(["lfs", "version"]))?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if (try? await git(["rev-parse", "--verify", "-q", "HEAD"])) != nil {
+            // Listing LFS files reads every pointer at HEAD; skip it where nothing routes through LFS.
+            if !found.isEmpty, (try? await git(["rev-parse", "--verify", "-q", "HEAD"])) != nil {
                 files = GitLFS.parseFiles((try? await git(["lfs", "ls-files", "--long", "--size"])) ?? "")
             }
         }
         let configured = (try? await filter)?.ok ?? false
-        return LFSOverview(installed: installed, version: version, filterConfigured: configured, patterns: await patterns, files: files)
+        return LFSOverview(installed: installed, version: version, filterConfigured: configured, patterns: found, files: files)
     }
 
     /// Every `filter=lfs` line in the root `.gitattributes` (even uncommitted) and in tracked nested ones.

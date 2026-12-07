@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**69 operations.** In the app: 38 done, 11 partly, 20 not yet. Engine (`CommittoCore`): 41 done, 11 basic, 17 not started. Mock: 34 shown, 8 partly, 27 not yet. *App* = reachable from a screen or ⌘K today.
+**70 operations.** In the app: 40 done, 13 partly, 17 not yet. Engine (`CommittoCore`): 43 done, 12 basic, 15 not started. Mock: 34 shown, 8 partly, 28 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -62,11 +62,12 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Inspect | Stats, contributors, describe | Insights | R | n/a | `stats` | yes | yes | yes |
 | Tags | Create: lightweight, annotated, signed | Tag sheet | W | delete | `tag_create` | yes | yes | yes |
 | Tags | Push, delete, move | Branches → Tags | D | restore 30 days | `tag_push / tag_delete / tag_move` | yes | yes | yes |
-| Extras | Submodules: add, update, sync, remove | Branches | W | reverse | `submodule_*` | partial | partial | no |
-| Extras | Initialise submodules in an existing clone; keep them in step on pull and switch | Branches | W | deinit | `submodule_init` | no | no | no |
+| Extras | Submodules: add, update, sync, remove | Branches → Submodules | W | reverse | `submodule_*` | partial | partial | partial |
+| Extras | Submodule list: URL, recorded vs checked-out commit, dirty or uninitialised, open in Committo, reveal in Finder | Branches → Submodules | R | n/a | `submodule_list` | no | yes | yes |
+| Extras | Initialise submodules in an existing clone; keep them in step on pull and switch | Branches → Submodules | W | deinit | `submodule_init` | no | partial | partial |
 | Extras | Worktrees: add, remove, lock, prune | Branches | W | re-add | `worktree_*` | yes | partial | partial |
-| Extras | LFS: track, pull, lock | Settings | W | untrack | `lfs_*` | partial | partial | partial |
-| Extras | LFS in an existing repo: fetch missing files, prune old ones, list locks | Settings | W | refetch | `lfs_fetch` / `lfs_prune` | no | no | no |
+| Extras | LFS: track, pull, lock | Branches → Git LFS | W | untrack | `lfs_*` | partial | yes | yes |
+| Extras | LFS in an existing repo: fetch missing files, prune old ones, list locks | Branches → Git LFS | W | refetch | `lfs_fetch` / `lfs_prune` | no | partial | partial |
 | Extras | Sparse checkout, partial clone | Clone sheet | W | reset sparse set | `sparse_*` | no | no | no |
 | Extras | Hooks: view, enable, skip once | Settings | W | revert | `hooks_*` | no | no | no |
 | Extras | Config: identity, profiles, aliases | Settings | W | revert | `config_*` | partial | no | no |
