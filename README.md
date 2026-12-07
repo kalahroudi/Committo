@@ -129,13 +129,15 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 
 | Area | State |
 |---|---|
-| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** (Swift 6.0.3, Linux): 16/16 pass |
+| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS: 230+ tests |
 | SecurityCage installer (pin, verify, self-test, update, rollback), scan, MCP tools | **Compiled and tested live** against github.com/kalahroudi/securitycage; UI is mock only |
 | SwiftUI app, status item, icon script, `CIServer` (Network.framework) | **Compiles and launches on macOS (M0 build fixes done).** Layout and behaviour not yet verified; `CIServer` untested |
 | Tailscale CI runners | Mock and spec only; not tested against a real tailnet |
 | Bitbucket / Azure DevOps / Gitea | Auth + clone only; PR API not implemented |
 | Daily-driver UI: operation states and queue, activity bar with progress/cancel, notices, repo switcher, ⌘1–9 / ⌘K navigation, clone and Add Project sheets, conflict resolution banner, interactive rebase sheet, named branch/tag prompts, reset modes | **Built and compiled**; verified by hand on macOS (toolbar state, activity bar). See [design/TOWER-PARITY.md](design/TOWER-PARITY.md) for what is left |
 | `committo-engine` (Rust): large-project scan and staging with progress | **Built and tested** (cargo test + Swift tests); bundled universal by `Scripts/bundle.sh`; app falls back to plain git without it |
+| Fork and sync with upstream | **Built and tested**: Fork sheet (fork → clone → add upstream), Add upstream, Sync with upstream (preview, fast-forward / rebase / merge / reset, backup ref, leased push); verified by hand against local repos |
+| M1 quality: batched Agent Lens scan, checked `Sendable` everywhere in Core, undo-equality property tests, catalog coverage check | **Done**; `CatalogCoverageTests` prints the catalog rows still not built |
 | Git-flow, GPG UI, submodule UI, branch comparison, stash diff | Engine has some (submodules, patch export, worktrees); UI not built |
 | Advanced workflows: stacked branches, automatic branch cleanup, PR-based merge detection, self-hosted provider presets | Not started |
 | Agent CLI flags (Codex, Gemini, Aider, Command Code, dsh) | Defaults are best guesses — verify with each tool's `--help` |
@@ -145,7 +147,7 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 
 Done/partial: clone & accounts (clone options: branch, depth, sparse, LFS modes, submodules with per-item results), status w/ diffs, hunk and line-level staging, SSH commit signing with verified badges, commit/amend, AI commit messages, discard, ignore, stash, branches/tags/remotes, merge/rebase/cherry-pick/revert, force-with-lease, history search, undo, reflog, worktrees, submodules (engine), dark mode, command-line tool, PRs (GitHub/GitLab).
 Also done: conflict resolution (ours/theirs/mark resolved/merge tool, Continue/Skip/Abort), interactive rebase UI, large-project setup with the Rust engine.
-Missing: git-flow, LFS size prompt and install offer, fork and sync UI (engine done), profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
+Missing: reset & force-push screen (engine done), git-flow, LFS size prompt and install offer, profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
 
 ## Share the mockup (GitHub Pages)
 

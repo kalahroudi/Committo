@@ -19,9 +19,9 @@ Found by reading the code. Each becomes a test first, then a fix.
 | CI log and agent console lines grow forever | `CIModel.log`, `AgentRunModel.lines` | Ring buffer (about 5,000 lines) with a "saved to file" link | M1 — ring buffers **done** (`RingBuffer`: CI 5,000, console 2,000); "saved to file" link still open |
 | Filesystem scan runs on the main actor at launch | `AppModel.bootstrap` → `RepoStore.discover` | Move off the main actor, cancellable, incremental results | M0 — **done** (off-main; not yet incremental) |
 | Graph layout holds per-row lane arrays for every commit | `CommitGraph.layout` | Page by range, cache by commit range, release off-screen rows | M1 |
-| Lens scan spawns many git processes per refresh | `AgentLens.scan` | Batch with one `for-each-ref`/`log` call; bounded concurrency | M1 |
+| Lens scan spawns many git processes per refresh | `AgentLens.scan` | Batch with one `for-each-ref`/`log` call; bounded concurrency | M1 — **done**: one `log --boundary` over all tips + one `diff-tree --stdin`; merge-base fallbacks and worktree status capped at 4 in flight; 60 branches in ≤10 git calls (`AgentLensTests`) |
 | Parallel writes to one repo can collide on `index.lock` | all write ops | Per-repo serial queue for write operations | M1 |
-| 8 `@unchecked Sendable` escape hatches | `Shell`, `RepoStore`, others | Replace with actors or document and test each | M1 |
+| 12 `@unchecked Sendable` escape hatches | `Shell`, `RepoStore`, others | Replace with actors or document and test each | M1 — **done**: all 12 are checked `Sendable`; shared state lives in `Locked<State>` (the one audited Mutex stand-in until macOS 15), hammered under TSan in `LockedTests` |
 | Timers and handlers never torn down | `StatusItemController` | Invalidate in `deinit`; weak-reference tests | M0 — **done**: `tearDown()` on quit plus deinit canaries |
 
 ## Test layers
@@ -82,7 +82,7 @@ Crash and hang reporting is opt-in and local first (MetricKit diagnostics). Any 
 The same items are tracked in the roadmap table in `SPEC.md` §14.
 
 - **M0:** app compiles; sanitizers wired in CI; deinit canaries for controllers; main-thread scan fixed.
-- **M1:** process supervisor, streaming parsers, ring buffers, per-repo write queue; undo-equality property tests for every working-copy and history operation.
+- **M1:** process supervisor, streaming parsers, ring buffers, per-repo write queue; undo-equality property tests for every working-copy and history operation (**done** for commit, amend, reset, cherry-pick, revert, branch delete: `UndoEqualityTests`); every catalog row with an engine has a test, enforced by `CatalogCoverageTests`.
 - **M2:** merge tool tests, including "result never contains conflict markers" and undo.
 - **M3:** provider contract tests; CI and agent cancellation tests; soak starts running weekly.
 - **M4:** wizard and ruleset tests against a throwaway GitHub repo.

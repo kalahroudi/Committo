@@ -23,6 +23,9 @@ struct MainWindow: View {
         .sheet(item: $model.addProject) { AddProjectSheet(folder: $0.url) }
         .sheet(item: $model.pushRequest) { PushSheet(request: $0) }
         .sheet(item: $model.fileHistory) { FileHistorySheet(target: $0) }
+        .sheet(item: $model.forkSheet) { mode in
+            if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
+        }
         .background { PaneShortcuts() }
     }
 
@@ -64,6 +67,15 @@ struct MainWindow: View {
                          help: "Stash changes: message, new files, only some files…", enabled: !model.status.isClean, showTitle: false) { model.showStash = true }
             ActionButton(title: "Undo", symbol: "arrow.uturn.backward", key: "undo", help: "Undo the last change to history (⌥⌘Z)", showTitle: false) { model.undo() }
             ActionButton(title: "Command Palette", symbol: "command", key: "palette", help: "Do anything by typing (⌘K)", showTitle: false) { model.showPalette = true }
+            Menu {
+                Button("Sync with upstream…", systemImage: "arrow.triangle.merge") { model.forkSheet = .sync }
+                    .disabled(model.current == nil || model.ops.isRunning("fork-sync"))
+                Button("Add upstream remote…", systemImage: "link") { model.forkSheet = .addUpstream }.disabled(model.current == nil)
+                Divider()
+                Button("Fork repository…", systemImage: "tuningfork") { model.forkSheet = .fork }
+                Button("Clone repository…", systemImage: "square.and.arrow.down") { model.showClone = true }
+            } label: { Label("More", systemImage: "ellipsis.circle") }
+            .help("Fork, sync with upstream, clone")
         }
     }
 }
@@ -330,6 +342,9 @@ struct CommandPalette: View {
             .init(title: "Open repository…", symbol: "folder", hint: "⌘O") { $0.pickFolderAndOpen() },
             .init(title: "Switch repository…", symbol: "shippingbox", hint: "⇧⌘O") { $0.showRepoSwitcher = true },
             .init(title: "Clone repository…", symbol: "square.and.arrow.down") { $0.showClone = true },
+            .init(title: "Fork repository…", symbol: "tuningfork") { $0.forkSheet = .fork },
+            .init(title: "Sync with upstream…", symbol: "arrow.triangle.merge", key: "fork-sync") { $0.forkSheet = .sync },
+            .init(title: "Add upstream remote…", symbol: "link", key: "fork-upstream") { $0.forkSheet = .addUpstream },
             .init(title: "Add project folder…", symbol: "plus.rectangle.on.folder") { $0.pickFolderToAdd() },
             .init(title: "Fetch all repositories", symbol: "arrow.triangle.2.circlepath.circle", key: "fetch-all") { $0.fetchAll() },
             .init(title: "Refresh", symbol: "arrow.clockwise", hint: "⌘R") { m in Task { await m.refresh() } },

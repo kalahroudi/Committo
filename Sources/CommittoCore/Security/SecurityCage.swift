@@ -63,7 +63,7 @@ public enum SecurityCageError: Error, LocalizedError {
 /// no tags or releases yet, so the *pin* is a full commit SHA. If releases appear, the latest release is preferred.
 /// The code is fetched at that SHA, installed with `npm ci --ignore-scripts --omit=dev` (as its own GitHub Action does),
 /// and must pass a self-test on a known-bad fixture before it becomes active. The previous pin is kept for rollback.
-public final class SecurityCageManager: @unchecked Sendable {
+public final class SecurityCageManager: Sendable {
     public let repo: String
     public let root: URL
     let api: String, codeload: String

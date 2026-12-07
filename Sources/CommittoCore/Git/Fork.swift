@@ -51,6 +51,26 @@ public enum Fork {
         }
     }
 
+    /// Reads what a person types or pastes as "the repository to fork": `owner/repo`, an https URL or an scp-style SSH URL.
+    /// Returns the host (nil when only a path was given) and the path (`owner/repo`, or `group/sub/repo` on GitLab).
+    public static func parseSource(_ text: String) -> (host: String?, path: String)? {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var host: String?
+        if let r = s.range(of: "://") {
+            s = String(s[r.upperBound...])
+            if let at = s.firstIndex(of: "@"), at < (s.firstIndex(of: "/") ?? s.endIndex) { s = String(s[s.index(after: at)...]) }
+            guard let slash = s.firstIndex(of: "/") else { return nil }
+            host = String(s[..<slash]); s = String(s[s.index(after: slash)...])
+        } else if let at = s.firstIndex(of: "@"), let colon = s.firstIndex(of: ":"), at < colon {
+            host = String(s[s.index(after: at)..<colon]); s = String(s[s.index(after: colon)...])
+        }
+        if s.hasSuffix("/") { s.removeLast() }
+        if s.hasSuffix(".git") { s.removeLast(4) }
+        let parts = s.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count >= 2, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix("-") && !$0.contains(" ") }) else { return nil }
+        return (host?.split(separator: ":").first.map(String.init), s)
+    }
+
     /// Forks on the provider, waits until the fork exists, and returns it.
     public static func create(on provider: HostingProvider, source: String, options: ForkOptions = ForkOptions(),
                               timeout: TimeInterval = 120, interval: TimeInterval = 2) async throws -> RemoteRepo {

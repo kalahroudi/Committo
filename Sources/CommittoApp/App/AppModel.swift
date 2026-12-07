@@ -60,6 +60,8 @@ final class AppModel {
     var openMainWindow: (() -> Void)?
     var closePopover: (() -> Void)?
     var search = ""
+    /// Fork, add-upstream or sync-with-upstream sheet (`AppModel+Fork.swift`).
+    var forkSheet: ForkSheetMode?
 
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false

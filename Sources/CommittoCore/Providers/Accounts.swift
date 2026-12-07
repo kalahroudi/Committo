@@ -41,24 +41,30 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-public final class AccountStore: @unchecked Sendable {
+public final class AccountStore: Sendable {
     public static let shared = AccountStore()
-    private let file = RepoStore.supportDirectory.appendingPathComponent("accounts.json")
-    private let lock = NSLock()
-    private var accounts: [Account] = []
-    public init() { if let d = try? Data(contentsOf: file), let a = try? JSONDecoder().decode([Account].self, from: d) { accounts = a } }
+    private let file: URL
+    /// Writes to the list, the keychain and the file happen under one lock so concurrent adds never lose an account.
+    private let accounts: Locked<[Account]>
+    public init(file: URL = RepoStore.supportDirectory.appendingPathComponent("accounts.json")) {
+        self.file = file
+        let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Account].self, from: $0) } ?? []
+        accounts = Locked(saved)
+    }
 
-    public func all() -> [Account] { lock.lock(); defer { lock.unlock() }; return accounts }
+    public func all() -> [Account] { accounts.value }
     public func add(_ a: Account, token: String) {
-        lock.lock(); defer { lock.unlock() }
-        accounts.removeAll { $0.id == a.id }; accounts.append(a)
-        Keychain.set(token, for: a.keychainKey)
-        try? JSONEncoder().encode(accounts).write(to: file, options: .atomic)
+        accounts.withLock { list in
+            list.removeAll { $0.id == a.id }; list.append(a)
+            Keychain.set(token, for: a.keychainKey)
+            try? JSONEncoder().encode(list).write(to: file, options: .atomic)
+        }
     }
     public func remove(_ a: Account) {
-        lock.lock(); defer { lock.unlock() }
-        accounts.removeAll { $0.id == a.id }; Keychain.delete(a.keychainKey)
-        try? JSONEncoder().encode(accounts).write(to: file, options: .atomic)
+        accounts.withLock { list in
+            list.removeAll { $0.id == a.id }; Keychain.delete(a.keychainKey)
+            try? JSONEncoder().encode(list).write(to: file, options: .atomic)
+        }
     }
     public func token(for a: Account) -> String? {
         if a.method == .ghCLI { return nil }   // fetched live from `gh auth token`

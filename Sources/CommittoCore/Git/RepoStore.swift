@@ -20,11 +20,11 @@ public struct RepoSummary: Identifiable, Sendable {
 }
 
 /// Persists recents and discovers repos on disk. Shared by the app and the MCP server.
-public final class RepoStore: @unchecked Sendable {
+public final class RepoStore: Sendable {
     public static let shared = RepoStore()
-    private let lock = NSLock()
     private let file: URL
-    private var recents: [RecentRepo] = []
+    /// Changes and the save that follows them happen under one lock, so the file always matches some recent state.
+    private let recents: Locked<[RecentRepo]>
 
     public static var supportDirectory: URL {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Committo")
@@ -34,25 +34,26 @@ public final class RepoStore: @unchecked Sendable {
 
     public init(file: URL = RepoStore.supportDirectory.appendingPathComponent("recents.json")) {
         self.file = file
-        if let d = try? Data(contentsOf: file), let r = try? JSONDecoder().decode([RecentRepo].self, from: d) { recents = r }
+        recents = Locked((try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([RecentRepo].self, from: $0) } ?? [])
     }
 
     public func all() -> [RecentRepo] {
-        lock.lock(); defer { lock.unlock() }
-        return recents.sorted { ($0.pinned ? 1 : 0, $0.lastOpened) > ($1.pinned ? 1 : 0, $1.lastOpened) }
+        recents.value.sorted { ($0.pinned ? 1 : 0, $0.lastOpened) > ($1.pinned ? 1 : 0, $1.lastOpened) }
     }
     public func touch(_ url: URL) {
-        lock.lock(); defer { lock.unlock() }
-        if let i = recents.firstIndex(where: { $0.path == url.path }) { recents[i].lastOpened = Date() }
-        else { recents.append(RecentRepo(path: url.path, lastOpened: Date())) }
-        save()
+        recents.withLock { list in
+            if let i = list.firstIndex(where: { $0.path == url.path }) { list[i].lastOpened = Date() }
+            else { list.append(RecentRepo(path: url.path, lastOpened: Date())) }
+            save(list)
+        }
     }
     public func togglePin(_ r: RecentRepo) {
-        lock.lock(); defer { lock.unlock() }
-        if let i = recents.firstIndex(where: { $0.path == r.path }) { recents[i].pinned.toggle(); save() }
+        recents.withLock { list in
+            if let i = list.firstIndex(where: { $0.path == r.path }) { list[i].pinned.toggle(); save(list) }
+        }
     }
-    public func remove(_ r: RecentRepo) { lock.lock(); recents.removeAll { $0.path == r.path }; save(); lock.unlock() }
-    private func save() { try? JSONEncoder().encode(recents).write(to: file, options: .atomic) }
+    public func remove(_ r: RecentRepo) { recents.withLock { list in list.removeAll { $0.path == r.path }; save(list) } }
+    private func save(_ list: [RecentRepo]) { try? JSONEncoder().encode(list).write(to: file, options: .atomic) }
 
     /// Finds repos under common dev folders (depth-limited) and merges them in, ordered by recent .git activity.
     public func discover(roots: [URL]? = nil, maxDepth: Int = 3) -> [RecentRepo] {
@@ -73,9 +74,10 @@ public final class RepoStore: @unchecked Sendable {
             }
         }
         for r in roots where fm.fileExists(atPath: r.path) { walk(r, depth: 0) }
-        lock.lock()
-        for f in found where !recents.contains(where: { $0.path == f.path }) { recents.append(f) }
-        save(); lock.unlock()
+        recents.withLock { list in
+            for f in found where !list.contains(where: { $0.path == f.path }) { list.append(f) }
+            save(list)
+        }
         return all()
     }
 
