@@ -117,6 +117,10 @@ struct ChangesView: View {
                             Button("Undo resolution", systemImage: "arrow.uturn.backward") { model.undoResolution(f.path) }
                         }
                         Button("Ignore", systemImage: "eye.slash") { model.perform("Ignoring", key: "ignore:\(f.path)") { try $0.gitignoreAdd(f.path) } }
+                        if f.kind != .untracked && f.kind != .deleted {
+                            Button("Rename or move…", systemImage: "pencil.and.list.clipboard") { model.fileAction = .move(f.path) }
+                            Button("Delete…", systemImage: "trash") { model.fileAction = .delete(f.path) }
+                        }
                         Divider()
                         Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }.disabled(f.kind == .untracked)
                         Button("Blame…", systemImage: "person.text.rectangle") { model.showFileHistory(f.path, tab: .blame) }.disabled(f.kind == .untracked || f.kind == .deleted)
@@ -131,6 +135,7 @@ struct ChangesView: View {
                     Spacer()
                     let key = staged ? "unstage-all" : "stage-all"
                     if model.ops.isRunning(key) { ProgressView().controlSize(.mini) }
+                    if !staged { RowAction(symbol: "xmark.bin", help: "Clean untracked files…", key: "clean") { model.showClean = true } }
                     Button(staged ? "Unstage all" : "Stage all") {
                         if staged { model.perform("Unstaging all", key: key) { try await $0.unstage(["."]) } } else { model.stageAllWithProgress() }
                     }.buttonStyle(.link).font(.caption).disabled(model.ops.isRunning(key)) }

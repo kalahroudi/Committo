@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**69 operations.** In the app: 28 done, 19 partly, 22 not yet. Engine (`CommittoCore`): 33 done, 18 basic, 18 not started. Mock: 34 shown, 8 partly, 27 not yet. *App* = reachable from a screen or ⌘K today.
+**69 operations.** In the app: 33 done, 17 partly, 19 not yet. Engine (`CommittoCore`): 38 done, 15 basic, 16 not started. Mock: 34 shown, 8 partly, 27 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -16,10 +16,10 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Working copy | Stage and unstage file | Changes | W | unstage | `stage / unstage` | yes | yes | yes |
 | Working copy | Stage hunk or single lines | Changes | W | unstage | `stage_lines` | yes | yes | yes |
 | Working copy | Discard changes (file, hunk, all) | Changes | D | snapshot restore | `discard` | partial | yes | yes |
-| Working copy | Clean untracked files, with a dry-run list | Changes | D | snapshot restore | `clean` | no | partial | no |
+| Working copy | Clean untracked files, with a dry-run list | Changes | D | snapshot restore | `clean` | no | yes | yes |
 | Working copy | Ignore file or pattern | Changes menu | W | edit .gitignore | `ignore_add` | yes | yes | yes |
-| Working copy | Rename, move, delete tracked file | Changes menu | W | undo | `file_move / file_delete` | no | no | no |
-| Working copy | Restore file from a commit | History menu | W | snapshot restore | `file_restore` | no | no | no |
+| Working copy | Rename, move, delete tracked file | Changes menu | W | undo | `file_move / file_delete` | no | yes | yes |
+| Working copy | Restore file from a commit | History menu | W | snapshot restore | `file_restore` | no | yes | yes |
 | Working copy | Create and apply patch | Changes / History | W | reverse patch | `patch_create / patch_apply` | no | partial | partial |
 | Stash | Push, apply, pop, drop | Branches | W / D (drop) | drop kept 30 days | `stash_*` | yes | yes | yes |
 | Stash | Stash to branch, show diff | Branches | W | none needed | `stash_branch / stash_show` | no | yes | yes |
@@ -39,8 +39,8 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | History rewrite | Rebase onto a branch (autostash) | Branches | D if pushed | Undo | `rebase` | yes | yes | yes |
 | History rewrite | Interactive rebase: pick, reword, edit, squash, fixup, drop, reorder | Interactive rebase | D | backup restore | `rebase_interactive` | yes | yes | yes |
 | History rewrite | Rebase --onto (restack a branch stack) | Branches | D | backup restore | `stack_restack` | yes | no | no |
-| History rewrite | Cherry-pick: one, range, -x, no-commit, merge parent | Reset & force push | W | Undo | `cherry_pick` | yes | partial | partial |
-| History rewrite | Revert: one, range, merge parent, no-commit | Reset & force push | W | Undo | `revert` | yes | partial | partial |
+| History rewrite | Cherry-pick: one, range, -x, no-commit, merge parent | Reset & force push | W | Undo | `cherry_pick` | yes | yes | yes |
+| History rewrite | Revert: one, range, merge parent, no-commit | Reset & force push | W | Undo | `revert` | yes | yes | yes |
 | History rewrite | Reset: soft, mixed, hard, keep | Reset & force push | D (hard) | backup restore | `reset` | yes | yes | yes |
 | History rewrite | Restore a lost commit or branch from the reflog | Time Machine | W | n/a | `reflog_restore` | no | yes | yes |
 | History rewrite | Undo last history change | Toolbar | W | redo | `undo` | yes | yes | yes |

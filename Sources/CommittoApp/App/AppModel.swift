@@ -66,6 +66,11 @@ final class AppModel {
     var mergeEditor: MergeTarget?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
     var resolvedConflicts: [String] = []
+    /// Working-copy extras (`AppModel+WorkingCopy.swift`): clean sheet, rename/move/delete, restore from a commit, multi-pick.
+    var showClean = false
+    var fileAction: FileActionTarget?
+    var restoreFile: RestoreFileTarget?
+    var multiPick: MultiPickRequest?
 
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false
