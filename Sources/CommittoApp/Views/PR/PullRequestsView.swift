@@ -40,7 +40,7 @@ struct PullRequestsView: View {
         guard let token = await AccountStore.shared.resolveToken(for: acct), let p = Providers.make(for: acct, token: token) else { message = "\(kind.displayName) pull requests aren't supported yet; auth and clone still work."; return }
         message = nil; slug = path; provider = p; loading = true
         defer { loading = false }
-        do { prs = try await p.pullRequests(repo: path, state: "open") } catch { model.error = error.localizedDescription }
+        do { prs = try await p.pullRequests(repo: path, state: "open") } catch { model.report(error) }
     }
 
     static func parse(_ remote: String) -> (ProviderKind, String, String)? {
@@ -114,7 +114,7 @@ struct PRDeepDiveView: View {
         Task { defer { reviewing = false }
             do { review = try await agent.complete(AgentTask(prompt: PRAnalyzer.reviewPrompt(d), workingDirectory: repo.url, maxTurns: 8)).text } catch { review = "Review failed: \(error.localizedDescription)" } }
     }
-    func post() { Task { do { try await provider.comment(repo: pr.repo, number: pr.number, body: review + "\n\n---\n_Reviewed with Committo_"); posted = true } catch { model.error = error.localizedDescription } } }
+    func post() { Task { do { try await provider.comment(repo: pr.repo, number: pr.number, body: review + "\n\n---\n_Reviewed with Committo_"); posted = true } catch { model.report(error) } } }
 }
 
 struct BulletStyle: LabelStyle {

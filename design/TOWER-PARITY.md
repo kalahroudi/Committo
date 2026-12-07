@@ -1,0 +1,77 @@
+# Replacing Tower: parity and gaps
+
+Goal: use Committo as the daily git client instead of Tower. This lists what a Tower user reaches for, where Committo stands, and what is left, in the order it blocks switching.
+
+**Legend:** ✅ built and tested · 🟡 partial (what's missing is named) · ❌ not built
+**Priority:** P0 blocks daily use · P1 noticed within a week · P2 nice to have
+
+Last updated with the "daily driver" pass: Rust engine, operation states, conflict resolution, clone/add-project sheets, interactive rebase UI.
+
+## Where Committo is already ahead
+
+- **Large projects.** `committo-engine` (Rust) scans 150k files in ~0.3 s using ~10 MB, suggests `.gitignore` entries (node_modules, build output, venvs) and Git LFS patterns *before* the first commit, then stages with live "n of total" progress at background CPU/IO priority. Tower shows a frozen window for minutes and can balloon in memory on the same folder.
+- **Bounded memory.** Status keeps at most 5,000 rows (totals stay exact), diffs are capped per file, git output is streamed with caps, logs are ring buffers.
+- **Agents and MCP.** Agent Lens, AI commit messages, PR review, MCP server. Tower has none.
+- **No licence server.** Apache 2.0.
+
+## Parity table
+
+| Area | Tower | Committo | Priority | Gap |
+|---|---|---|---|---|
+| Open / recent repos | ✓ | ✅ searchable switcher (⇧⌘O), popover, ⌘K | — | — |
+| Clone | ✓ | ✅ sheet with folder picker, shallow, branch, submodules, LFS mode, progress, cancel | — | Pick from account repo lists (P1) |
+| Add existing folder / init | ✓ | ✅ Add Project: scan, ignore suggestions, LFS, large-repo settings, staged first commit with progress | — | — |
+| Repository groups / favourites | ✓ | ❌ | P2 | Pin + groups in the switcher (`RepoStore.togglePin` exists) |
+| Multiple windows / tabs | ✓ | ❌ | P2 | One window per repo |
+| Status, stage/unstage files | ✓ | ✅ per-row spinners, stage all with progress | — | Tree view for folders (P1) |
+| Hunk and line staging | ✓ | ✅ | — | — |
+| Discard | ✓ | ✅ with confirmation | — | — |
+| Commit, amend | ✓ | ✅ message kept until git accepts it | — | Commit templates, co-author picker, message history (P1) |
+| Signing (SSH/GPG) | ✓ | 🟡 SSH done | P1 | GPG and 1Password signing |
+| Fetch / pull / push | ✓ | ✅ live state, ahead/behind badges, publish for new branches, plain-language errors | — | Push to a chosen remote/branch, force-with-lease button (engine done) (P1) |
+| Auto-fetch | ✓ | ✅ every 5/10/30 min or never | — | — |
+| History graph | ✓ | ✅ lane graph, filter, signatures, agent badges | — | Paging past 400 commits, filter by branch/path/author UI (P0 for big histories) |
+| Commit details | ✓ | ✅ with loading state | — | Side-by-side diff, image diff (P2) |
+| File history / blame | ✓ | 🟡 engine only (`log(path:)`, `blame`) | P1 | Sheet from Changes/History context menus |
+| Branches: create/switch/rename/delete | ✓ | ✅ named prompts, double-click to switch, safe delete then confirm force | — | Drag-and-drop merge/rebase (P2) |
+| Remote branches | ✓ | ✅ check out as tracking branch, delete on remote | — | — |
+| Merge / rebase | ✓ | ✅ | — | Merge preview before running (mock exists) (P1) |
+| Conflict wizard | ✓ | ✅ in-progress banner (Continue/Skip/Abort), use mine/theirs, mark resolved (refuses markers), merge tool | — | Built-in 3-way merge editor (M2) |
+| Interactive rebase | ✓ (drag in history) | ✅ plan sheet: reorder, pick/reword/edit/squash/fixup/drop, autosquash, preview, backup | — | Force-push-with-lease prompt after rewrite (P1) |
+| Cherry-pick / revert | ✓ | ✅ | — | Multi-commit selection (P2) |
+| Reset | ✓ | ✅ soft/mixed/hard with plain wording | — | — |
+| Undo | ✓ (⌘Z) | ✅ ⌥⌘Z (plain ⌘Z stays text undo) | — | Undo for more than the last history change (P1) |
+| Stash | ✓ | 🟡 save/apply/pop/drop | P1 | Stash with message, partial stash, view stash diff |
+| Tags | ✓ | ✅ create (named), push, delete | — | Annotated tag message field (P2) |
+| Reflog | ✓ | ✅ Time Machine | — | — |
+| Submodules | ✓ | 🟡 clone and update in engine | P1 | Submodule list with update/open |
+| Worktrees | ✓ | 🟡 list and open | P2 | Add/remove UI (engine done) |
+| Git LFS | ✓ | 🟡 clone modes, track at setup | P1 | Lock/unlock, size prompt after fetch |
+| Git-flow | ✓ | ❌ | P2 | Branch naming presets |
+| Pull requests | ✓ | 🟡 GitHub/GitLab list and review | P1 | Create PR from branch, merge, Bitbucket |
+| External diff/merge tools | ✓ | 🟡 `merge.tool` for conflicts | P2 | Diff tool setting, open any file in it |
+| Command palette | Quick Actions | ✅ ⌘K, arrow keys, running state | — | — |
+| Keyboard navigation | ✓ | ✅ ⌘1–9 panes, ⇧⌘F/L/P, ⌘R, ⌘O | — | Shortcut list in Help (P2) |
+| Patches | ✓ | 🟡 copy commit as patch | P2 | Apply patch file |
+| Git config / identities | ✓ | 🟡 signing tab | P1 | Per-repo identity profiles |
+
+## What to build next (in order)
+
+1. **History paging and filters** (P0): load more on scroll, filter by branch/author/path; Core `log` already takes those arguments.
+2. **File history and blame sheet** (P1): engine exists.
+3. **Push options** (P1): choose remote/branch, force-with-lease after a rebase (`pushRewritten` exists).
+4. **Stash with message, stash diff, partial stash** (P1).
+5. **Commit composer extras** (P1): templates, co-authors, message history.
+6. **Merge preview** (P1): mock 3b exists; runs `merge-tree` without touching the work tree.
+7. **Repo groups and pinning** (P2), multiple windows (P2).
+8. M2 3-way merge editor, then M3–M6 as in `SPEC.md` §14.
+
+## UX rules every new screen follows
+
+- Every button that starts work is an `ActionButton` / `RowAction` keyed to its operation: spinner while it runs, second click ignored, disabled when it can't run, tooltip says why.
+- Writes to a repository queue one at a time (`OperationCenter`), so clicks never race on `index.lock`.
+- Anything that can take more than a moment shows in the activity bar with progress, elapsed time after 2 s, and Cancel when cancellable.
+- Failures are non-blocking notices: plain title, next step, raw git output behind "Details". No modal alerts for errors.
+- Destructive actions confirm and say what is lost and how to get it back. Names are asked for, never invented.
+- Panes show a loading state until their data is in; "empty" is only shown when it is true.
+- Hit targets are at least 24 pt (rows 26–34 pt); whole rows and tiles are clickable, not just the glyph.

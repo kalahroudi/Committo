@@ -39,7 +39,11 @@ public enum StageEvent: Sendable, Equatable {
     case done(staged: Int)
 }
 
-public struct EngineError: LocalizedError, Sendable { public let message: String; public var errorDescription: String? { message } }
+public struct EngineError: LocalizedError, Sendable {
+    public let message: String
+    public init(message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
 
 /// Runs `committo-engine` (Rust; see engine/) for jobs that touch every file in a project, and falls
 /// back to plain git / Foundation when the binary is not available (e.g. Linux CI, dev builds).

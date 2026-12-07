@@ -5,7 +5,14 @@ struct HistoryView: View {
     @Environment(AppModel.self) var model
     @State private var selected: GraphRow?
     @State private var files: [FileDiff] = []
+    @State private var loadingFiles = false
     @State private var filter = ""
+    @State private var namePrompt: NameTarget?
+    @State private var resetTarget: Commit?
+    @State private var rebaseBase: Commit?
+
+    enum NameTarget: Identifiable { case branch(Commit), tag(Commit)
+        var id: String { switch self { case .branch(let c): "b\(c.hash)"; case .tag(let c): "t\(c.hash)" } } }
 
     var rows: [GraphRow] {
         filter.isEmpty ? model.rows : model.rows.filter { $0.commit.subject.localizedCaseInsensitiveContains(filter) || $0.commit.author.localizedCaseInsensitiveContains(filter) || $0.commit.hash.hasPrefix(filter) }
@@ -16,6 +23,9 @@ struct HistoryView: View {
         VSplitView {
             VStack(spacing: 0) {
                 HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Filter by message, author or hash", text: $filter).textFieldStyle(.plain) }.padding(10).background(.bar)
+                if model.loading && model.rows.isEmpty { LoadingState(title: "Reading history…") }
+                else if rows.isEmpty { EmptyState(symbol: "magnifyingglass", title: filter.isEmpty ? "No commits yet" : "No matching commits", message: filter.isEmpty ? "Make the first commit in Changes." : "Try a different filter.") }
+                else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(rows) { row in
@@ -24,22 +34,57 @@ struct HistoryView: View {
                                 CommitLine(row: row, signature: model.signatures[row.commit.hash])
                             }.frame(height: 30)
                             .background(selected?.id == row.id ? Theme.accent.opacity(0.18) : .clear)
-                            .contentShape(Rectangle()).onTapGesture { selected = row; Task { files = (try? await model.current?.show(row.commit.hash)) ?? [] } }
-                            .contextMenu {
-                                Button("Copy hash") { model.copyToPasteboard(row.commit.hash) }
-                                Button("Cherry-pick") { model.perform("Cherry-picking") { try await $0.cherryPick(row.commit.hash) } }
-                                Button("Revert") { model.perform("Reverting") { try await $0.revert(row.commit.hash) } }
-                                Button("New branch here…") { model.perform("Branching") { try await $0.createBranch("branch-\(row.commit.shortHash)", from: row.commit.hash) } }
-                                Button("Tag here") { model.perform("Tagging") { try await $0.tag("v-\(row.commit.shortHash)", at: row.commit.hash) } }
-                                Divider()
-                                Button("Reset (mixed) to here", role: .destructive) { model.perform("Resetting") { try await $0.reset(row.commit.hash) } }
-                            }
+                            .contentShape(Rectangle()).onTapGesture { selected = row }
+                            .contextMenu { menu(row.commit) }
                         }
                     }
+                }
                 }
             }.frame(minHeight: 260)
             detail.frame(minHeight: 160, idealHeight: 280)
         }
+        .task(id: selected?.id) {
+            guard let h = selected?.commit.hash, let r = model.current else { files = []; return }
+            loadingFiles = true; files = []
+            let got = (try? await r.show(h)) ?? []
+            if !Task.isCancelled { files = got; loadingFiles = false }
+        }
+        .sheet(item: $namePrompt) { t in
+            switch t {
+            case .branch(let c): NamePrompt(title: "New branch at \(c.shortHash)", placeholder: "feature/from-\(c.shortHash)", message: c.subject, action: "Create and Switch") { n in
+                model.perform("Creating \(n)", key: "create-branch", success: "On new branch \(n)") { try await $0.createBranch(n, from: c.hash) } }
+            case .tag(let c): NamePrompt(title: "Tag \(c.shortHash)", placeholder: "v1.2.0", message: c.subject, action: "Create Tag") { n in
+                model.perform("Tagging", key: "tag", success: "Tagged \(n)") { try await $0.tag(n, at: c.hash) } }
+            }
+        }
+        .sheet(item: $rebaseBase) { c in RebaseSheet(base: c.hash, baseSubject: c.subject) }
+        .confirmationDialog("Reset \(model.status.branch) to \(resetTarget?.shortHash ?? "")?", isPresented: Binding(get: { resetTarget != nil }, set: { if !$0 { resetTarget = nil } }),
+                            titleVisibility: .visible, presenting: resetTarget) { c in
+            Button("Keep changes, unstaged (mixed)") { reset(c, "--mixed") }
+            Button("Keep changes, staged (soft)") { reset(c, "--soft") }
+            Button("Discard all changes (hard)", role: .destructive) { reset(c, "--hard") }
+        } message: { c in Text("Commits after “\(c.subject)” leave the branch. A backup is in Time Machine, and ⌥⌘Z undoes it.") }
+    }
+
+    func reset(_ c: Commit, _ mode: String) {
+        model.perform("Resetting to \(c.shortHash)", key: "reset", success: "Reset to \(c.shortHash)") { r in
+            _ = try await Shell.check("git", ["reset", mode, c.hash], cwd: r.url)
+        }
+    }
+
+    @ViewBuilder func menu(_ c: Commit) -> some View {
+        Button("Copy hash") { model.copyToPasteboard(c.hash) }
+        Button("Copy message") { model.copyToPasteboard(c.subject) }
+        Divider()
+        Button("New branch here…") { namePrompt = .branch(c) }
+        Button("Tag here…") { namePrompt = .tag(c) }
+        Divider()
+        Button("Cherry-pick onto \(model.status.branch)") { model.perform("Cherry-picking \(c.shortHash)", key: "cherry-pick", success: "Cherry-picked \(c.shortHash)") { try await $0.cherryPick(c.hash) } }
+        Button("Revert") { model.perform("Reverting \(c.shortHash)", key: "revert", success: "Reverted \(c.shortHash)") { try await $0.revert(c.hash) } }
+        Button("Interactive rebase from here…") { rebaseBase = c }.disabled(model.inProgress != nil || !model.status.isClean)
+        Button("Copy as patch") { model.perform("Exporting patch", key: "patch:\(c.hash)", success: "Patch copied") { r in let p = try await r.exportPatch(c.hash); await MainActor.run { model.copyToPasteboard(p) } } }
+        Divider()
+        Button("Reset \(model.status.branch) to here…", role: .destructive) { resetTarget = c }
     }
 
     @ViewBuilder var detail: some View {
@@ -50,6 +95,7 @@ struct HistoryView: View {
                     HStack { Label(c.author, systemImage: "person"); Label(c.date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
                         let kind = AgentKind.detect(author: c.author, email: c.email, coAuthors: c.coAuthors); if kind != .human { Chip(text: kind.displayName, symbol: kind.symbol, tint: Theme.accent2) } }
                         .font(.caption).foregroundStyle(.secondary)
+                    if loadingFiles { HStack { ProgressView().controlSize(.small); Text("Loading files…").font(.caption).foregroundStyle(.secondary) } }
                     ForEach(files) { f in
                         DisclosureGroup { DiffMini(diff: f) } label: { HStack { Text(f.path).font(.system(size: 12, design: .monospaced)); Spacer(); Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red) }.font(.caption) }
                     }

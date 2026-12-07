@@ -9,96 +9,292 @@ struct MainWindow: View {
         NavigationSplitView {
             Sidebar()
         } detail: {
-            ZStack {
-                Group {
-                    if model.current == nil { EmptyState(symbol: "folder.badge.plus", title: "Open a repository", message: "Pick one from the menu bar popover, or press ⌘O.") }
-                    else {
-                        switch model.pane {
-                        case .changes: ChangesView()
-                        case .history: HistoryView()
-                        case .branches: BranchesView()
-                        case .lens: LensView()
-                        case .pulls: PullRequestsView()
-                        case .security: SecurityView()
-                        case .ci: CIView()
-                        case .insights: InsightsView()
-                        case .reflog: ReflogView()
-                        }
-                    }
-                }
-                if model.busy {
-                    VStack { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(model.busyLabel).font(.callout) }
-                        .padding(.horizontal, 14).padding(.vertical, 8).background(.regularMaterial, in: Capsule()); Spacer() }.padding(.top, 8)
-                }
+            VStack(spacing: 0) {
+                if let op = model.inProgress { OperationBanner(op: op) }
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                ActivityBar()
             }
-            .toolbar { ToolbarItemGroup {
-                Button { model.showPalette = true } label: { Label("Command Palette", systemImage: "command") }.keyboardShortcut("k", modifiers: .command)
-                Button { model.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.keyboardShortcut("z", modifiers: .command).help("Undo last history change (⌘Z)")
-                Button { model.fetch() } label: { Label("Fetch", systemImage: "arrow.triangle.2.circlepath") }
-                Button { model.pull() } label: { Label("Pull", systemImage: "arrow.down.to.line") }
-                Button { model.push() } label: { Label("Push", systemImage: "arrow.up.to.line") }
-            } }
+            .overlay(alignment: .bottomTrailing) { NoticeStack().padding(.bottom, 30) }
+            .toolbar { toolbar }
         }
         .sheet(isPresented: $model.showPalette) { CommandPalette() }
-        .alert("Something went wrong", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
-            Button("OK") { model.error = nil }
-        } message: { Text(model.error ?? "") }
-        .task(id: model.current?.id) { await model.refresh() }
+        .sheet(isPresented: $model.showClone) { CloneSheet() }
+        .sheet(item: $model.addProject) { AddProjectSheet(folder: $0.url) }
+        .background { PaneShortcuts() }
+    }
+
+    @ViewBuilder var content: some View {
+        if model.current == nil {
+            WelcomeView()
+        } else {
+            switch model.pane {
+            case .changes: ChangesView()
+            case .history: HistoryView()
+            case .branches: BranchesView()
+            case .lens: LensView()
+            case .pulls: PullRequestsView()
+            case .security: SecurityView()
+            case .ci: CIView()
+            case .insights: InsightsView()
+            case .reflog: ReflogView()
+            }
+        }
+    }
+
+    @ToolbarContentBuilder var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            ActionButton(title: "Fetch", symbol: "arrow.triangle.2.circlepath", key: "fetch", help: "Fetch from all remotes (⇧⌘F)") { model.fetch() }
+            ActionButton(title: "Pull", symbol: "arrow.down.to.line", key: "pull", badge: model.status.behind,
+                         help: model.status.behind > 0 ? "Pull \(model.status.behind) commits (⇧⌘L)" : "Pull (⇧⌘L)") { model.pull() }
+            ActionButton(title: model.status.upstream == nil && model.current != nil && !model.loading ? "Publish" : "Push",
+                         symbol: "arrow.up.to.line", key: "push", badge: model.status.ahead,
+                         help: "Push (⇧⌘P)", prominent: model.status.ahead > 0) { model.push() }
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            ActionButton(title: "Stash", symbol: "tray.and.arrow.down", key: "stash",
+                         help: "Stash all changes, including new files", enabled: !model.status.isClean, showTitle: false) {
+                model.perform("Stashing", key: "stash", success: "Changes stashed") { try await $0.stashPush() }
+            }
+            ActionButton(title: "Undo", symbol: "arrow.uturn.backward", key: "undo", help: "Undo the last change to history (⌥⌘Z)", showTitle: false) { model.undo() }
+            ActionButton(title: "Command Palette", symbol: "command", key: "palette", help: "Do anything by typing (⌘K)", showTitle: false) { model.showPalette = true }
+        }
+    }
+}
+
+/// Global shortcuts for panes and sync actions. Real buttons (zero-size) so they work wherever focus is.
+struct PaneShortcuts: View {
+    @Environment(AppModel.self) var model
+    var body: some View {
+        ZStack {
+            ForEach(Pane.allCases) { p in Button("") { model.pane = p }.keyboardShortcut(p.shortcut, modifiers: .command) }
+            Button("") { model.showPalette = true }.keyboardShortcut("k", modifiers: .command)
+            Button("") { model.fetch() }.keyboardShortcut("f", modifiers: [.command, .shift])
+            Button("") { model.pull() }.keyboardShortcut("l", modifiers: [.command, .shift])
+            Button("") { model.push() }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("") { Task { await model.refresh() } }.keyboardShortcut("r", modifiers: .command)
+            Button("") { model.pickFolderAndOpen() }.keyboardShortcut("o", modifiers: .command)
+            Button("") { model.showRepoSwitcher = true }.keyboardShortcut("o", modifiers: [.command, .shift])
+            Button("") { model.undo() }.keyboardShortcut("z", modifiers: [.command, .option])
+        }
+        .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
 }
 
 struct Sidebar: View {
     @Environment(AppModel.self) var model
     var body: some View {
-        @Bindable var model = model
-        List(selection: Binding(get: { Optional(model.pane) }, set: { if let p = $0 { model.pane = p } })) {
-            Menu {
-                ForEach(model.recents) { s in Button(s.repo.name) { Task { await model.open(s.repo.url) } } }
-                Divider(); Button("Open…") { model.pickFolderAndOpen() }
-            } label: {
-                HStack { Image(systemName: "shippingbox.fill").foregroundStyle(Theme.gradient)
-                    VStack(alignment: .leading) { Text(model.current?.name ?? "No repository").font(.headline)
-                        if model.current != nil { Text("\(model.status.branch)").font(.caption).foregroundStyle(.secondary) } }
-                    Spacer(); SyncBadge(ahead: model.status.ahead, behind: model.status.behind) }
-            }.menuStyle(.borderlessButton).padding(.vertical, 4)
-
-            SwiftUI.Section("Work") { row(.changes, badge: model.status.changes.count); row(.history); row(.branches) }
-            SwiftUI.Section("Agents") { row(.lens, badge: model.lens.filter(\.isLive).count); row(.pulls) }
-            SwiftUI.Section("Quality") { row(.security); row(.ci) }
-            SwiftUI.Section("Explore") { row(.insights); row(.reflog) }
+        VStack(spacing: 0) {
+            RepoSwitcherButton().padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
+            List(selection: Binding(get: { Optional(model.pane) }, set: { if let p = $0 { model.pane = p } })) {
+                SwiftUI.Section("Work") {
+                    row(.changes, badge: model.status.totalCount, alert: model.status.hasConflicts)
+                    row(.history); row(.branches, badge: model.stashes.count)
+                }
+                SwiftUI.Section("Agents") { row(.lens, badge: model.lens.filter(\.isLive).count); row(.pulls) }
+                SwiftUI.Section("Quality") { row(.security); row(.ci) }
+                SwiftUI.Section("Explore") { row(.insights); row(.reflog) }
+            }
+            .listStyle(.sidebar)
+            .disabled(model.current == nil)
         }
-        .navigationSplitViewColumnWidth(min: 210, ideal: 230)
-        .listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min: 220, ideal: 240)
     }
-    func row(_ p: Pane, badge: Int = 0) -> some View {
-        Label(p.rawValue, systemImage: p.symbol).tag(p).badge(badge)
+
+    func row(_ p: Pane, badge: Int = 0, alert: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: p.symbol).frame(width: 18).foregroundStyle(model.pane == p ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
+            Text(p.rawValue)
+            Spacer(minLength: 4)
+            if alert { Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.orange) }
+            if badge > 0 { Text(badge > 9999 ? "9999+" : "\(badge)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+        }
+        .frame(minHeight: 26)
+        .contentShape(Rectangle())
+        .tag(p)
+        .help("\(p.rawValue) (⌘\(String(p.shortcut.character)))")
     }
 }
 
-struct PaletteAction: Identifiable { let id = UUID(); let title: String; let symbol: String; let run: @MainActor (AppModel) -> Void }
+/// The current repository as one large, always-clickable button; opens a searchable list.
+struct RepoSwitcherButton: View {
+    @Environment(AppModel.self) var model
+    @State private var hover = false
 
-/// ⌘K — one place to do anything, for people who'd rather type than remember where things live.
+    var body: some View {
+        @Bindable var model = model
+        Button { model.showRepoSwitcher.toggle() } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.accent.opacity(0.15))
+                    Text(String((model.current?.name ?? "?").prefix(1)).uppercased()).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Theme.accent)
+                }.frame(width: 30, height: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.current?.name ?? "Open a repository").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    if model.current != nil {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.branch").font(.system(size: 9))
+                            Text(model.loading ? "Loading…" : model.status.branch).lineLimit(1)
+                        }.font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 4)
+                SyncBadge(ahead: model.status.ahead, behind: model.status.behind)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            .padding(8)
+            .background(Color.primary.opacity(hover || model.showRepoSwitcher ? 0.1 : 0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(PressableStyle())
+        .onHover { hover = $0 }
+        .help("Switch repository (⇧⌘O)")
+        .popover(isPresented: $model.showRepoSwitcher, arrowEdge: .bottom) { RepoSwitcherList() }
+    }
+}
+
+struct RepoSwitcherList: View {
+    @Environment(AppModel.self) var model
+    @State private var q = ""
+    @State private var highlighted = 0
+    @FocusState private var focused: Bool
+
+    var matches: [RepoSummary] {
+        q.isEmpty ? model.recents : model.recents.filter { $0.repo.name.localizedCaseInsensitiveContains(q) || $0.branch.localizedCaseInsensitiveContains(q) }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Find a repository", text: $q).textFieldStyle(.plain).focused($focused)
+                    .onSubmit { choose(matches[safe: highlighted]) }
+                    .onKeyPress(.downArrow) { highlighted = min(highlighted + 1, max(matches.count - 1, 0)); return .handled }
+                    .onKeyPress(.upArrow) { highlighted = max(highlighted - 1, 0); return .handled }
+            }.padding(10)
+            Divider()
+            ScrollView {
+                VStack(spacing: 2) {
+                    if matches.isEmpty { Text(model.recents.isEmpty ? "No repositories yet" : "No matches").font(.callout).foregroundStyle(.secondary).padding(20) }
+                    ForEach(Array(matches.enumerated()), id: \.element.id) { i, s in
+                        Button { choose(s) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: s.repo.url == model.current?.url ? "checkmark" : "shippingbox").frame(width: 16).foregroundStyle(Theme.accent)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(s.repo.name).fontWeight(.medium).lineLimit(1)
+                                    Text(s.branch).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                if s.dirty > 0 { Chip(text: "\(s.dirty)", symbol: "pencil", tint: .orange) }
+                                SyncBadge(ahead: s.ahead, behind: s.behind)
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 6)
+                            .background(i == highlighted ? Theme.accent.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
+                        }.buttonStyle(.plain).onHover { if $0 { highlighted = i } }
+                    }
+                }.padding(6)
+            }.frame(maxHeight: 320)
+            Divider()
+            HStack(spacing: 14) {
+                Button { model.showRepoSwitcher = false; model.pickFolderAndOpen() } label: { Label("Open…", systemImage: "folder") }
+                Button { model.showRepoSwitcher = false; model.showClone = true } label: { Label("Clone…", systemImage: "square.and.arrow.down") }
+                Button { model.showRepoSwitcher = false; model.pickFolderToAdd() } label: { Label("Add Project…", systemImage: "plus.rectangle.on.folder") }
+            }.buttonStyle(.borderless).font(.caption).padding(10)
+        }
+        .frame(width: 340)
+        .onAppear { focused = true; highlighted = 0 }
+        .onChange(of: q) { _, _ in highlighted = 0 }
+    }
+
+    func choose(_ s: RepoSummary?) {
+        guard let s else { return }
+        model.showRepoSwitcher = false
+        Task { await model.open(s.repo.url) }
+    }
+}
+
+struct WelcomeView: View {
+    @Environment(AppModel.self) var model
+    var body: some View {
+        VStack(spacing: 18) {
+            CommittoLogo().frame(width: 64, height: 64)
+            Text("Open a repository to get started").font(.title3.weight(.semibold))
+            HStack(spacing: 12) {
+                WelcomeTile(title: "Open", subtitle: "An existing repository", symbol: "folder") { model.pickFolderAndOpen() }
+                WelcomeTile(title: "Clone", subtitle: "From a URL or account", symbol: "square.and.arrow.down") { model.showClone = true }
+                WelcomeTile(title: "Add Project", subtitle: "Put any folder under git", symbol: "plus.rectangle.on.folder") { model.pickFolderToAdd() }
+            }
+            if !model.recents.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("RECENT").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                    ForEach(model.recents.prefix(6)) { s in
+                        Button { Task { await model.open(s.repo.url) } } label: {
+                            HStack { Image(systemName: "shippingbox"); Text(s.repo.name); Spacer(); Text(s.branch).foregroundStyle(.secondary) }
+                                .padding(.vertical, 5).padding(.horizontal, 8).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }.frame(width: 420)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct WelcomeTile: View {
+    let title: String, subtitle: String, symbol: String, action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 22)).foregroundStyle(Theme.gradient)
+                Text(title).font(.callout.weight(.semibold))
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }.frame(width: 150, height: 100)
+            .background(Color.primary.opacity(hover ? 0.1 : 0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }.buttonStyle(PressableStyle()).onHover { hover = $0 }
+    }
+}
+
+struct PaletteAction: Identifiable {
+    let id = UUID(); let title: String; let symbol: String; var hint: String = ""; var key: String? = nil
+    let run: @MainActor (AppModel) -> Void
+}
+
+/// ⌘K: one place to do anything. ↑/↓ to move, ↩ to run, Esc to close.
 struct CommandPalette: View {
     @Environment(AppModel.self) var model
     @Environment(\.dismiss) var dismiss
     @State private var q = ""
+    @State private var highlighted = 0
     @FocusState private var focused: Bool
 
     var actions: [PaletteAction] {
-        var a: [PaletteAction] = Pane.allCases.map { p in PaletteAction(title: "Go to \(p.rawValue)", symbol: p.symbol) { $0.pane = p } }
+        var a: [PaletteAction] = Pane.allCases.map { p in PaletteAction(title: "Go to \(p.rawValue)", symbol: p.symbol, hint: "⌘\(String(p.shortcut.character))") { $0.pane = p } }
         a += [
-            .init(title: "Fetch", symbol: "arrow.triangle.2.circlepath") { $0.fetch() },
-            .init(title: "Pull", symbol: "arrow.down.to.line") { $0.pull() },
-            .init(title: "Push", symbol: "arrow.up.to.line") { $0.push() },
-            .init(title: "Undo last action", symbol: "arrow.uturn.backward") { $0.undo() },
-            .init(title: "Stage all changes", symbol: "plus.circle") { $0.perform("Staging") { try await $0.stageAll() } },
-            .init(title: "Stash changes", symbol: "tray.and.arrow.down") { $0.perform("Stashing") { try await $0.stashPush() } },
-            .init(title: "Open repository…", symbol: "folder") { $0.pickFolderAndOpen() },
+            .init(title: "Fetch", symbol: "arrow.triangle.2.circlepath", hint: "⇧⌘F", key: "fetch") { $0.fetch() },
+            .init(title: "Pull", symbol: "arrow.down.to.line", hint: "⇧⌘L", key: "pull") { $0.pull() },
+            .init(title: "Pull with rebase", symbol: "arrow.down.to.line.compact", key: "pull") { $0.pullRebase() },
+            .init(title: "Push", symbol: "arrow.up.to.line", hint: "⇧⌘P", key: "push") { $0.push() },
+            .init(title: "Undo last action", symbol: "arrow.uturn.backward", hint: "⌥⌘Z", key: "undo") { $0.undo() },
+            .init(title: "Stage all changes", symbol: "plus.circle", key: "stage-all") { $0.stageAllWithProgress() },
+            .init(title: "Stash changes", symbol: "tray.and.arrow.down", key: "stash") { $0.perform("Stashing", key: "stash", success: "Changes stashed") { try await $0.stashPush() } },
+            .init(title: "Open repository…", symbol: "folder", hint: "⌘O") { $0.pickFolderAndOpen() },
+            .init(title: "Switch repository…", symbol: "shippingbox", hint: "⇧⌘O") { $0.showRepoSwitcher = true },
+            .init(title: "Clone repository…", symbol: "square.and.arrow.down") { $0.showClone = true },
+            .init(title: "Add project folder…", symbol: "plus.rectangle.on.folder") { $0.pickFolderToAdd() },
+            .init(title: "Fetch all repositories", symbol: "arrow.triangle.2.circlepath.circle", key: "fetch-all") { $0.fetchAll() },
+            .init(title: "Refresh", symbol: "arrow.clockwise", hint: "⌘R") { m in Task { await m.refresh() } },
             .init(title: "Open on web", symbol: "safari") { $0.openOnWeb() },
             .init(title: "Open in editor", symbol: "chevron.left.forwardslash.chevron.right") { m in if let u = m.current?.url { m.openEditor(u) } },
             .init(title: "Open in Terminal", symbol: "terminal") { m in if let u = m.current?.url { m.openTerminal(u) } },
+            .init(title: "Reveal in Finder", symbol: "folder.badge.gearshape") { m in if let u = m.current?.url { m.reveal(u) } },
         ]
-        a += model.branches.filter { !$0.isRemote && !$0.isCurrent }.map { b in PaletteAction(title: "Switch to \(b.name)", symbol: "arrow.triangle.branch") { m in m.perform("Switching") { try await $0.checkout(b.name) } } }
+        if let op = model.inProgress {
+            a.insert(.init(title: "Continue \(op.title.lowercased())", symbol: "play.fill", key: "op-continue") { $0.continueOperation() }, at: 0)
+            a.insert(.init(title: "Abort \(op.title.lowercased())", symbol: "xmark.circle", key: "op-abort") { $0.abortOperation() }, at: 1)
+        }
+        a += model.branches.filter { !$0.isRemote && !$0.isCurrent }.map { b in
+            PaletteAction(title: "Switch to \(b.name)", symbol: "arrow.triangle.branch", key: "checkout") { m in m.perform("Switching to \(b.name)", key: "checkout", success: "On \(b.name)") { try await $0.checkout(b.name) } }
+        }
         a += model.recents.map { s in PaletteAction(title: "Open \(s.repo.name)", symbol: "shippingbox") { m in Task { await m.open(s.repo.url) } } }
         return q.isEmpty ? a : a.filter { $0.title.localizedCaseInsensitiveContains(q) || fuzzy(q, $0.title) }
     }
@@ -108,13 +304,48 @@ struct CommandPalette: View {
     }
 
     var body: some View {
+        let list = Array(actions.prefix(40))
         VStack(spacing: 0) {
-            HStack { Image(systemName: "command").foregroundStyle(Theme.gradient); TextField("Type a command…", text: $q).textFieldStyle(.plain).font(.title3).focused($focused).onSubmit { run(actions.first) } }.padding(14)
+            HStack { Image(systemName: "command").foregroundStyle(Theme.gradient)
+                TextField("Type a command…", text: $q).textFieldStyle(.plain).font(.title3).focused($focused)
+                    .onSubmit { run(list[safe: highlighted]) }
+                    .onKeyPress(.downArrow) { highlighted = min(highlighted + 1, max(list.count - 1, 0)); return .handled }
+                    .onKeyPress(.upArrow) { highlighted = max(highlighted - 1, 0); return .handled }
+                    .onKeyPress(.escape) { dismiss(); return .handled }
+            }.padding(14)
             Divider()
-            List(actions.prefix(12)) { a in
-                Button { run(a) } label: { Label(a.title, systemImage: a.symbol).frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.plain)
-            }.listStyle(.plain)
-        }.frame(width: 520, height: 400).onAppear { focused = true }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 1) {
+                        if list.isEmpty { Text("No matching command").foregroundStyle(.secondary).padding(24) }
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, a in
+                            let running = a.key.map { model.ops.isRunning($0) } ?? false
+                            Button { run(a) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: a.symbol).frame(width: 18).foregroundStyle(Theme.accent)
+                                    Text(a.title)
+                                    Spacer()
+                                    if running { ProgressView().controlSize(.mini); Text("Running").font(.caption).foregroundStyle(.secondary) }
+                                    else if !a.hint.isEmpty { Text(a.hint).font(.caption.monospaced()).foregroundStyle(.tertiary) }
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 7)
+                                .background(i == highlighted ? Theme.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 7))
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain).disabled(running).id(i)
+                            .onHover { if $0 { highlighted = i } }
+                        }
+                    }.padding(6)
+                }
+                .onChange(of: highlighted) { _, h in proxy.scrollTo(h) }
+            }
+        }
+        .frame(width: 560, height: 420)
+        .onAppear { focused = true }
+        .onChange(of: q) { _, _ in highlighted = 0 }
     }
     func run(_ a: PaletteAction?) { guard let a else { return }; dismiss(); a.run(model) }
+}
+
+extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }
