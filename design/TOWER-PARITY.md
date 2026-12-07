@@ -30,7 +30,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 | Signing (SSH/GPG) | ✓ | 🟡 SSH done | P1 | GPG and 1Password signing |
 | Fetch / pull / push | ✓ | ✅ live state, ahead/behind badges, publish for new branches, plain-language errors; push sheet (⌥-click / chevron / ⌘K “Push to…”): remote, remote branch, upstream, tags, force-with-lease that lists what the remote loses first (never plain `--force`, old tip kept as backup ref); rejected pushes say why (rewritten here → “Push with lease…”, remote ahead → pull buttons); pull chevron: rebase / merge / ff-only and per-repo default (`pull.rebase`) | — | Push several branches at once (P2) |
 | Auto-fetch | ✓ | ✅ every 5/10/30 min or never | — | — |
-| History graph | ✓ | ✅ lane graph, filter, signatures, agent badges | — | Paging past 400 commits, filter by branch/path/author UI (P0 for big histories) |
+| History graph | ✓ | ✅ lane graph, signatures, agent badges; pages of 400 on scroll with a resumable lane layout; branch / author / path / message-or-hash filters run by `git log` (debounced, superseded queries cancelled) | — | Path filter shows a flat list (no simplified-history graph); remember filters per repo |
 | Commit details | ✓ | ✅ with loading state | — | Side-by-side diff, image diff (P2) |
 | File history / blame | ✓ | 🟡 engine only (`log(path:)`, `blame`) | P1 | Sheet from Changes/History context menus |
 | Branches: create/switch/rename/delete | ✓ | ✅ named prompts, double-click to switch, safe delete then confirm force | — | Drag-and-drop merge/rebase (P2) |
@@ -57,7 +57,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 
 ## What to build next (in order)
 
-1. **History paging and filters** (P0): load more on scroll, filter by branch/author/path; Core `log` already takes those arguments.
+1. ~~**History paging and filters** (P0)~~: done (`HistoryStore`, `CommitGraph.Layout`, `GitRepository.history`).
 2. **File history and blame sheet** (P1): engine exists.
 3. ~~**Push options** (P1)~~: done — push sheet, force-with-lease with loss preview, lease offers after rebase and rejected pushes, pull strategies and per-repo default.
 4. **Stash with message, stash diff, partial stash** (P1).

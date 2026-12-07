@@ -3,7 +3,7 @@ import Foundation
 /// One rendered row of the commit graph. The renderer draws, per row:
 ///  - top half: for each non-nil `before[i]` a line from (i, top) to (target, mid)
 ///  - bottom half: for each non-nil `after[j]` a line from (source, mid) to (j, bottom)
-public struct GraphRow: Identifiable, Sendable {
+public struct GraphRow: Identifiable, Hashable, Sendable {
     public var id: String { commit.hash }
     public let commit: Commit
     public let nodeLane: Int
@@ -17,15 +17,31 @@ public struct GraphRow: Identifiable, Sendable {
 public enum CommitGraph {
     /// Assigns commits (topologically ordered, newest first) to lanes.
     public static func layout(_ commits: [Commit]) -> [GraphRow] {
-        var lanes: [String?] = []
-        var rows: [GraphRow] = []
-        rows.reserveCapacity(commits.count)
-        for c in commits {
+        var l = Layout()
+        return l.append(commits)
+    }
+
+    /// Resumable lane layout: feed pages in order and each page continues the lanes of the last one,
+    /// so `append(page1) + append(page2)` equals `layout(page1 + page2)` without relaying out page 1.
+    /// A value type so a copy can run off the main actor and be committed back only if still current.
+    public struct Layout: Sendable, Equatable {
+        /// Commit each lane is waiting for, after the last row laid out.
+        public private(set) var lanes: [String?] = []
+        public private(set) var rowCount = 0
+        public init() {}
+
+        public mutating func append(_ commits: [Commit]) -> [GraphRow] {
+            var rows: [GraphRow] = []
+            rows.reserveCapacity(commits.count)
+            for c in commits { rows.append(next(c)) }
+            rowCount += rows.count
+            return rows
+        }
+
+        private mutating func next(_ c: Commit) -> GraphRow {
             let before = lanes
             var node = lanes.firstIndex(where: { $0 == c.hash })
-            if node == nil {
-                node = lanes.firstIndex(where: { $0 == nil }) ?? { lanes.append(nil); return lanes.count - 1 }()
-            }
+            if node == nil { node = freeLane() }
             let n = node!
             for i in lanes.indices where lanes[i] == c.hash { lanes[i] = nil }
             var merge: [Int] = []
@@ -34,16 +50,23 @@ public enum CommitGraph {
                     if existing != n { merge.append(existing) }
                     continue
                 }
-                if pi == 0 { lanes[n] = p }
-                else {
-                    let slot = lanes.firstIndex(where: { $0 == nil }) ?? { lanes.append(nil); return lanes.count - 1 }()
-                    lanes[slot] = p
-                }
+                if pi == 0 { lanes[n] = p } else { lanes[freeLane()] = p }
             }
             while let last = lanes.last, last == nil { lanes.removeLast() }
-            rows.append(GraphRow(commit: c, nodeLane: n, before: before, after: lanes, mergeLanes: merge))
+            return GraphRow(commit: c, nodeLane: n, before: before, after: lanes, mergeLanes: merge)
         }
-        return rows
+
+        private mutating func freeLane() -> Int {
+            if let i = lanes.firstIndex(where: { $0 == nil }) { return i }
+            lanes.append(nil)
+            return lanes.count - 1
+        }
+    }
+
+    /// Rows without edges, for filtered lists (author, message, path) where parents are not in the list
+    /// and lanes would only dangle.
+    public static func flat(_ commits: [Commit]) -> [GraphRow] {
+        commits.map { GraphRow(commit: $0, nodeLane: 0, before: [], after: [], mergeLanes: []) }
     }
 
     /// Segments to draw for a row, in lane units (x) and half-row units (y: 0 top, 0.5 mid, 1 bottom).
