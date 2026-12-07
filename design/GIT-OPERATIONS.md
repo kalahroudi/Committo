@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**69 operations.** In the app: 28 done, 19 partly, 22 not yet. Engine (`CommittoCore`): 33 done, 18 basic, 18 not started. Mock: 34 shown, 8 partly, 27 not yet. *App* = reachable from a screen or ⌘K today.
+**69 operations.** In the app: 29 done, 18 partly, 22 not yet. Engine (`CommittoCore`): 34 done, 17 basic, 18 not started. Mock: 34 shown, 8 partly, 27 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -34,7 +34,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Branches | Switch, carrying, stashing or discarding changes | Reset & force push | W / D | snapshot restore | `switch` | yes | yes | partial |
 | Branches | Detached HEAD: save to branch, go back | Banner | W | none needed | `head_save / head_return` | yes | yes | no |
 | Branches | Orphan branch | Advanced | W | delete | `branch_orphan` | no | no | no |
-| History rewrite | Merge: fast-forward, merge commit, squash | Merge preview | W | Undo | `merge` | yes | partial | partial |
+| History rewrite | Merge: fast-forward, merge commit, squash | Merge preview | W | Undo | `merge` | yes | yes | yes |
 | History rewrite | Continue, skip, abort any operation in progress | Banner | W | n/a | `op_continue / op_skip / op_abort` | yes | yes | yes |
 | History rewrite | Rebase onto a branch (autostash) | Branches | D if pushed | Undo | `rebase` | yes | yes | yes |
 | History rewrite | Interactive rebase: pick, reword, edit, squash, fixup, drop, reorder | Interactive rebase | D | backup restore | `rebase_interactive` | yes | yes | yes |

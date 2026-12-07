@@ -64,6 +64,10 @@ final class AppModel {
     var forkSheet: ForkSheetMode?
     /// Built-in 3-way merge editor (`Views/Merge/MergeEditor.swift`).
     var mergeEditor: MergeTarget?
+    /// Merge preview sheet (`Views/Merge/MergeSheet.swift`).
+    var mergeRequest: MergeRequest?
+    /// A commit message prepared by an operation (squash); the commit box takes it once.
+    var preparedMessage: String?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
     var resolvedConflicts: [String] = []
 
