@@ -62,8 +62,8 @@ struct HistoryView: View {
         .sheet(item: $rebaseBase) { c in RebaseSheet(base: c.hash, baseSubject: c.subject) }
         .confirmationDialog("Reset \(model.status.branch) to \(resetTarget?.shortHash ?? "")?", isPresented: Binding(get: { resetTarget != nil }, set: { if !$0 { resetTarget = nil } }),
                             titleVisibility: .visible, presenting: resetTarget) { c in
-            Button("Keep changes, unstaged (mixed)") { reset(c, "--mixed") }
-            Button("Keep changes, staged (soft)") { reset(c, "--soft") }
+            Button("Keep changes, unstaged (mixed)", systemImage: "arrow.uturn.backward") { reset(c, "--mixed") }
+            Button("Keep changes, staged (soft)", systemImage: "arrow.uturn.backward.square") { reset(c, "--soft") }
             Button("Discard all changes (hard)", role: .destructive) { reset(c, "--hard") }
         } message: { c in Text("Commits after “\(c.subject)” leave the branch. A backup is in Time Machine, and ⌥⌘Z undoes it.") }
     }
@@ -86,8 +86,8 @@ struct HistoryView: View {
             }
             HStack(spacing: 8) {
                 Menu {
-                    Button("All branches") { scope = .all }
-                    Button("Current branch") { scope = .current }
+                    Button("All branches", systemImage: "arrow.triangle.branch") { scope = .all }
+                    Button("Current branch", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { scope = .current }
                     let local = model.branches.filter { !$0.isRemote }, remote = model.branches.filter(\.isRemote)
                     if !local.isEmpty { Section("Branches") { ForEach(local) { b in Button(b.name) { scope = .ref(b.name) } } } }
                     if !remote.isEmpty { Section("Remote branches") { ForEach(remote) { b in Button(b.name) { scope = .ref(b.name) } } } }
@@ -101,7 +101,7 @@ struct HistoryView: View {
                 TextField("File or folder", text: $path).textFieldStyle(.plain).frame(maxWidth: 220)
                 Spacer()
                 if !draft.isDefault {
-                    Button("Clear") { search = ""; author = ""; path = ""; scope = .all }.buttonStyle(.link).font(.caption)
+                    Button("Clear", systemImage: "xmark.circle") { search = ""; author = ""; path = ""; scope = .all }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Clear")
                 }
             }.font(.callout)
         }.padding(.horizontal, 10).padding(.vertical, 8).background(.bar)
@@ -158,16 +158,16 @@ struct HistoryView: View {
     }
 
     @ViewBuilder func menu(_ c: Commit) -> some View {
-        Button("Copy hash") { model.copyToPasteboard(c.hash) }
-        Button("Copy message") { model.copyToPasteboard(c.subject) }
+        Button("Copy hash", systemImage: "number") { model.copyToPasteboard(c.hash) }
+        Button("Copy message", systemImage: "text.quote") { model.copyToPasteboard(c.subject) }
         Divider()
-        Button("New branch here…") { namePrompt = .branch(c) }
-        Button("Tag here…") { namePrompt = .tag(c) }
+        Button("New branch here…", systemImage: "arrow.triangle.branch") { namePrompt = .branch(c) }
+        Button("Tag here…", systemImage: "tag") { namePrompt = .tag(c) }
         Divider()
         Button("Cherry-pick onto \(model.status.branch)") { model.perform("Cherry-picking \(c.shortHash)", key: "cherry-pick", success: "Cherry-picked \(c.shortHash)") { try await $0.cherryPick(c.hash) } }
-        Button("Revert") { model.perform("Reverting \(c.shortHash)", key: "revert", success: "Reverted \(c.shortHash)") { try await $0.revert(c.hash) } }
-        Button("Interactive rebase from here…") { rebaseBase = c }.disabled(model.inProgress != nil || !model.status.isClean)
-        Button("Copy as patch") { model.perform("Exporting patch", key: "patch:\(c.hash)", success: "Patch copied") { r in let p = try await r.exportPatch(c.hash); await MainActor.run { model.copyToPasteboard(p) } } }
+        Button("Revert", systemImage: "arrow.uturn.left") { model.perform("Reverting \(c.shortHash)", key: "revert", success: "Reverted \(c.shortHash)") { try await $0.revert(c.hash) } }
+        Button("Interactive rebase from here…", systemImage: "list.number") { rebaseBase = c }.disabled(model.inProgress != nil || !model.status.isClean)
+        Button("Copy as patch", systemImage: "doc.plaintext") { model.perform("Exporting patch", key: "patch:\(c.hash)", success: "Patch copied") { r in let p = try await r.exportPatch(c.hash); await MainActor.run { model.copyToPasteboard(p) } } }
         Divider()
         Button("Reset \(model.status.branch) to here…", role: .destructive) { resetTarget = c }
     }
@@ -184,10 +184,10 @@ struct HistoryView: View {
                     ForEach(files) { f in
                         DisclosureGroup { DiffMini(diff: f) } label: { HStack { Text(f.path).font(.system(size: 12, design: .monospaced)); Spacer(); Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red) }.font(.caption) }
                         .contextMenu {
-                            Button("Show file history…") { model.showFileHistory(f.path) }
-                            Button("Blame…") { model.showFileHistory(f.path, tab: .blame, rev: c.hash) }
+                            Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }
+                            Button("Blame…", systemImage: "person.text.rectangle") { model.showFileHistory(f.path, tab: .blame, rev: c.hash) }
                                 .disabled(f.header.contains("\ndeleted file mode"))
-                            Button("Copy path") { model.copyToPasteboard(f.path) }
+                            Button("Copy path", systemImage: "doc.on.doc") { model.copyToPasteboard(f.path) }
                         }
                     }
                 }.padding(14)

@@ -132,10 +132,10 @@ struct FileHistorySheet: View {
             .accessibilityLabel("\(c.subject), \(c.author), \(c.shortHash)")
             .accessibilityHint(open ? "Hide this commit's diff" : "Show this commit's diff of the file")
             .contextMenu {
-                Button("Copy hash") { model.copyToPasteboard(c.hash) }
-                Button("Copy message") { model.copyToPasteboard(c.subject) }
+                Button("Copy hash", systemImage: "number") { model.copyToPasteboard(c.hash) }
+                Button("Copy message", systemImage: "text.quote") { model.copyToPasteboard(c.subject) }
                 Divider()
-                Button("Blame at this commit") { blameAt = [BlameAnchor(rev: c.hash, path: rev.path, label: c.shortHash)]; selectedCommit = nil; tab = .blame }
+                Button("Blame at this commit", systemImage: "person.text.rectangle") { blameAt = [BlameAnchor(rev: c.hash, path: rev.path, label: c.shortHash)]; selectedCommit = nil; tab = .blame }
                     .disabled(rev.change == .deleted)
             }
             if open {
@@ -270,13 +270,13 @@ struct FileHistorySheet: View {
                     Label(c.author, systemImage: "person"); Label(c.date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
                     if c.path != blamePath { Label(c.path, systemImage: "arrow.left").help("The file's name in this commit") }
                     Spacer()
-                    Button("Copy hash") { model.copyToPasteboard(c.hash) }
+                    Button("Copy hash", systemImage: "number") { model.copyToPasteboard(c.hash) }
                     if let p = c.previous {
-                        Button("Blame before this change") {
+                        Button("Blame before this change", systemImage: "clock.arrow.circlepath") {
                             blameAt.append(BlameAnchor(rev: p.hash, path: p.path, label: "\(String(p.hash.prefix(7))) (before \(c.shortHash))")); selectedCommit = nil
                         }.help("Blame the parent of \(c.shortHash) to see where these lines came from")
                     }
-                    Button("Show in History") { jumpToHistory(c.hash) }.buttonStyle(.borderedProminent)
+                    Button("Show in History", systemImage: "clock") { jumpToHistory(c.hash) }.buttonStyle(.borderedProminent)
                 }.font(.caption).foregroundStyle(.secondary)
             }
         }.padding(.horizontal, 14).padding(.bottom, 10).background(.bar)

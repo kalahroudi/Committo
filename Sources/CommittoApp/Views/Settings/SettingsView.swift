@@ -36,16 +36,16 @@ struct AccountsTab: View {
                 Picker("Provider", selection: $provider) { ForEach(ProviderKind.allCases) { Text($0.displayName).tag($0) } }.onChange(of: provider) { _, p in host = p.defaultHost }
                 TextField("Host", text: $host, prompt: Text(provider.defaultHost))
                 if provider == .github && GitHubCLI.isInstalled {
-                    Button("Sign in with GitHub CLI (gh)") { Task { await ghLogin() } }
+                    Button("Sign in with GitHub CLI (gh)", systemImage: "terminal") { Task { await ghLogin() } }
                 }
                 if provider.supportsDeviceFlow {
                     TextField("OAuth app client ID", text: $clientID).onSubmit { UserDefaults.standard.set(clientID, forKey: "oauthClientID") }
-                    Button("Sign in with browser (OAuth device flow)") { Task { await device() } }.disabled(clientID.isEmpty)
+                    Button("Sign in with browser (OAuth device flow)", systemImage: "safari") { Task { await device() } }.disabled(clientID.isEmpty)
                     if let c = deviceCode { HStack { Text("Code:"); Text(c.userCode).font(.system(.title3, design: .monospaced).bold()).textSelection(.enabled)
-                        Button("Copy & open") { model.copyToPasteboard(c.userCode); NSWorkspace.shared.open(c.verificationURL) } } }
+                        Button("Copy & open", systemImage: "doc.on.doc") { model.copyToPasteboard(c.userCode); NSWorkspace.shared.open(c.verificationURL) } } }
                 }
                 SecureField("Personal access token", text: $token)
-                HStack { Button("Add token") { Task { await addToken() } }.disabled(token.isEmpty)
+                HStack { Button("Add token", systemImage: "key") { Task { await addToken() } }.disabled(token.isEmpty)
                     Link("Create a token…", destination: URL(string: provider.tokenHelpURL)!) }
                 if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
             }
@@ -119,8 +119,8 @@ struct MCPTab: View {
         Form {
             SwiftUI.Section("Expose Committo to your agents") {
                 Text("Agents can list repos, read status/diffs/log, run the security scan, see the Agent Lens, create branches, commit (blocked on high-severity findings) and run CI.").font(.callout).foregroundStyle(.secondary)
-                LabeledContent("Claude Code") { Button("Install") { Task { _ = try? await Shell.run("claude", ["mcp", "add", "committo", "--", binary, "mcp"]) } }.disabled(Shell.which("claude") == nil) }
-                LabeledContent("Cursor / Codex / others") { Button("Copy JSON config") { model.copyToPasteboard(json) } }
+                LabeledContent("Claude Code") { Button("Install", systemImage: "square.and.arrow.down") { Task { _ = try? await Shell.run("claude", ["mcp", "add", "committo", "--", binary, "mcp"]) } }.disabled(Shell.which("claude") == nil) }
+                LabeledContent("Cursor / Codex / others") { Button("Copy JSON config", systemImage: "doc.on.doc") { model.copyToPasteboard(json) } }
                 Text(json).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).padding(8).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
             }
         }.formStyle(.grouped)

@@ -31,10 +31,10 @@ struct SigningTab: View {
                 }
                 TextField("Your commit email", text: $email, prompt: Text("you@example.com"))
                 HStack {
-                    Button("Generate new key") { Task { await generate() } }.disabled(busy || email.isEmpty)
+                    Button("Generate new key", systemImage: "key") { Task { await generate() } }.disabled(busy || email.isEmpty)
                     Spacer()
                     Button("Turn off signing", role: .destructive) { Task { await turnOff() } }.disabled(!setup.signCommits)
-                    Button("Turn on signing") { Task { await turnOn() } }.buttonStyle(.borderedProminent).disabled(busy || chosen == nil || email.isEmpty)
+                    Button("Turn on signing", systemImage: "signature") { Task { await turnOn() } }.buttonStyle(.borderedProminent).disabled(busy || chosen == nil || email.isEmpty)
                 }
                 Text("New keys are ed25519 files in ~/.ssh with no passphrase. Add a passphrase with ssh-keygen -p and store it in the Keychain if you want one.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -45,7 +45,7 @@ struct SigningTab: View {
                     HStack {
                         Label("\(a.username) · \(a.host)", systemImage: a.provider.symbol)
                         Spacer()
-                        Button("Add public key as signing key") { uploadTarget = a }.disabled(chosen == nil)
+                        Button("Add public key as signing key", systemImage: "key") { uploadTarget = a }.disabled(chosen == nil)
                     }
                 }
                 Text("This uploads only the public key. Hosts show a Verified badge once the key is registered as a signing key.").font(.caption).foregroundStyle(.secondary)
@@ -55,7 +55,7 @@ struct SigningTab: View {
         .formStyle(.grouped)
         .task { await reload() }
         .confirmationDialog("Upload your public key to \(uploadTarget?.host ?? "")?", isPresented: Binding(get: { uploadTarget != nil }, set: { if !$0 { uploadTarget = nil } }), titleVisibility: .visible) {
-            Button("Upload public key") { if let a = uploadTarget { Task { await upload(a) } } }
+            Button("Upload public key", systemImage: "icloud.and.arrow.up") { if let a = uploadTarget { Task { await upload(a) } } }
         } message: { Text("\(chosen?.privateKeyPath.lastPathComponent ?? "") (public half only) will be added to your account as a signing key.") }
     }
 

@@ -41,11 +41,11 @@ struct StashMenu: View {
     var body: some View {
         let busy = model.ops.isRunning(model.stashKey(stash))
         Group {
-            Button("Apply") { model.applyStash(stash, pop: false) }
-            Button("Pop (apply and remove)") { model.applyStash(stash, pop: true) }
-            Button("Apply to new branch…") { onBranch() }
+            Button("Apply", systemImage: "tray.and.arrow.up") { model.applyStash(stash, pop: false) }
+            Button("Pop (apply and remove)", systemImage: "tray.and.arrow.up.fill") { model.applyStash(stash, pop: true) }
+            Button("Apply to new branch…", systemImage: "arrow.triangle.branch") { onBranch() }
             Divider()
-            Button("Copy message") { model.copyToPasteboard(stash.message) }
+            Button("Copy message", systemImage: "text.quote") { model.copyToPasteboard(stash.message) }
             Divider()
             Button("Drop…", role: .destructive) { onDrop() }
         }.disabled(busy)
@@ -111,9 +111,9 @@ struct StashDetail: View {
                 let key = model.stashKey(stash)
                 ActionButton(title: "Apply", symbol: "tray.and.arrow.up", key: key, help: "Apply the changes and keep the stash") { model.applyStash(stash, pop: false) }
                 ActionButton(title: "Pop", symbol: "tray.and.arrow.up.fill", key: key, help: "Apply the changes and remove the stash (kept if there are conflicts)") { model.applyStash(stash, pop: true) }
-                ActionButton(title: "To New Branch…", symbol: "arrow.triangle.branch", key: key, help: "git stash branch: new branch at the commit the stash was made on, with the stash applied") { onBranch() }
+                ActionButton(title: "To New Branch…", symbol: "arrow.triangle.branch", key: key, help: "git stash branch: new branch at the commit the stash was made on, with the stash applied", showTitle: false) { onBranch() }
                 Spacer()
-                ActionButton(title: "Drop…", symbol: "trash", key: key, help: "Delete this stash") { onDrop() }
+                ActionButton(title: "Drop…", symbol: "trash", key: key, help: "Delete this stash", showTitle: false) { onDrop() }
             }
         }.padding(12)
     }

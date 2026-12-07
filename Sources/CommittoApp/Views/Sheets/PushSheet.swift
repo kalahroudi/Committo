@@ -108,7 +108,7 @@ struct PushSheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Label("\(remote)/\(p.remoteBranch) moved since you rewrote it (expected \(String(expected?.prefix(7) ?? "")), now \(String(p.remoteHead?.prefix(7) ?? "gone"))). A lease push would be refused.",
                               systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
-                        Button("Review the remote as it is now") { expected = nil; Task { await loadPreview() } }.buttonStyle(.link).font(.callout)
+                        Button("Review the remote as it is now", systemImage: "arrow.clockwise") { expected = nil; Task { await loadPreview() } }.buttonStyle(.link).font(.callout)
                     }
                 } else if p.needsForce {
                     if lease {

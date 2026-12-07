@@ -57,7 +57,7 @@ struct RebaseSheet: View {
                     Label("\(preview.dropped.count) dropped", systemImage: "trash.circle").foregroundStyle(preview.dropped.isEmpty ? Color.secondary : Color.orange)
                     Label("\(preview.unchanged.count) unchanged", systemImage: "checkmark.circle")
                     Spacer()
-                    Button("Autosquash fixup!/squash!") { plan = InteractiveRebase.autosquash(plan) }.buttonStyle(.link)
+                    Button("Autosquash fixup!/squash!", systemImage: "wand.and.stars") { plan = InteractiveRebase.autosquash(plan) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Autosquash fixup!/squash!")
                 }.font(.caption).foregroundStyle(.secondary)
                 if let problem { Text(problem).font(.caption).foregroundStyle(.orange) }
                 Text("A backup is saved first. If the branch was already pushed you'll need to force-push (with lease) afterwards.")

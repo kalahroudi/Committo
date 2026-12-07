@@ -112,7 +112,7 @@ struct LensView: View {
     var console: some View {
         VStack(spacing: 0) {
             HStack { if runModel.running { ProgressView().controlSize(.small) }; Text(runModel.running ? "Running…" : "Done").font(.headline); Spacer()
-                Button("Clear") { runModel.lines.removeAll() }.buttonStyle(.link).disabled(runModel.running) }.padding(12)
+                Button("Clear", systemImage: "xmark.circle") { runModel.lines.removeAll() }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Clear").disabled(runModel.running) }.padding(12)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -186,10 +186,10 @@ struct WorkDetail: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(item.branch).font(.title3.bold())
                 HStack {
-                    if let w = item.worktree { Button("Open worktree") { Task { await model.open(URL(fileURLWithPath: w)) } } }
-                    Button("Switch to branch") { model.perform("Switching") { try await $0.checkout(item.branch) } }
+                    if let w = item.worktree { Button("Open worktree", systemImage: "folder") { Task { await model.open(URL(fileURLWithPath: w)) } } }
+                    Button("Switch to branch", systemImage: "arrow.right.circle") { model.perform("Switching") { try await $0.checkout(item.branch) } }
                     Button { runReview() } label: { Label(reviewing ? "Reviewing…" : "Agent review", systemImage: "sparkles") }.disabled(reviewing || model.agent == nil)
-                    Button("Merge") { model.perform("Merging") { try await $0.merge(item.branch) } }
+                    Button("Merge", systemImage: "arrow.triangle.merge") { model.perform("Merging") { try await $0.merge(item.branch) } }
                 }
                 if !review.isEmpty { Card { Text(LocalizedStringKey(review)).textSelection(.enabled) } }
                 Text("Commits").font(.headline)

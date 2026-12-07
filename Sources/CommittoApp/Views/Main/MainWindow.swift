@@ -44,15 +44,17 @@ struct MainWindow: View {
         }
     }
 
+    var publish: Bool { model.status.upstream == nil && model.current != nil && !model.loading }
+
     @ToolbarContentBuilder var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
-            ActionButton(title: "Fetch", symbol: "arrow.triangle.2.circlepath", key: "fetch", help: "Fetch from all remotes (⇧⌘F)") { model.fetch() }
+            ActionButton(title: "Fetch", symbol: "arrow.triangle.2.circlepath", key: "fetch", help: "Fetch from all remotes (⇧⌘F)", showTitle: false) { model.fetch() }
             ActionButton(title: "Pull", symbol: "arrow.down.to.line", key: "pull", badge: model.status.behind,
-                         help: (model.status.behind > 0 ? "Pull \(model.status.behind) commits" : "Pull") + " (\(model.pullDefault.title.lowercased())) (⇧⌘L)") { model.pull() }
+                         help: (model.status.behind > 0 ? "Pull \(model.status.behind) commits" : "Pull") + " (\(model.pullDefault.title.lowercased())) (⇧⌘L)", showTitle: false) { model.pull() }
             PullOptionsMenu()
-            ActionButton(title: model.status.upstream == nil && model.current != nil && !model.loading ? "Publish" : "Push",
-                         symbol: "arrow.up.to.line", key: "push", badge: model.status.ahead,
-                         help: "Push (⇧⌘P). ⌥-click for options", prominent: model.status.ahead > 0) {
+            ActionButton(title: publish ? "Publish" : "Push",
+                         symbol: publish ? "icloud.and.arrow.up" : "arrow.up.to.line", key: "push", badge: model.status.ahead,
+                         help: (publish ? "Publish this branch" : "Push") + " (⇧⌘P). ⌥-click for options", prominent: model.status.ahead > 0, showTitle: false) {
                 if NSEvent.modifierFlags.contains(.option) { model.showPushOptions() } else { model.push() }
             }
             PushOptionsMenu()
@@ -71,11 +73,11 @@ struct PullOptionsMenu: View {
     @Environment(AppModel.self) var model
     var body: some View {
         Menu {
-            Button("Pull (\(model.pullDefault.title.lowercased()))") { model.pull() }
+            Button("Pull (\(model.pullDefault.title.lowercased()))", systemImage: "arrow.down.to.line") { model.pull() }
             Divider()
-            Button("Pull with Rebase") { model.pull(.rebase) }
-            Button("Pull with Merge") { model.pull(.merge) }
-            Button("Pull, Fast-forward Only") { model.pull(.fastForwardOnly) }
+            Button("Pull with Rebase", systemImage: "arrow.down.to.line") { model.pull(.rebase) }
+            Button("Pull with Merge", systemImage: "arrow.triangle.merge") { model.pull(.merge) }
+            Button("Pull, Fast-forward Only", systemImage: "forward") { model.pull(.fastForwardOnly) }
             Divider()
             Picker("Default for This Repository", selection: Binding(get: { model.pullDefault }, set: { model.setPullDefault($0) })) {
                 ForEach(PullStrategy.allCases) { Text($0.title).tag($0) }
@@ -93,10 +95,10 @@ struct PushOptionsMenu: View {
     @Environment(AppModel.self) var model
     var body: some View {
         Menu {
-            Button("Push") { model.push() }
-            Button("Push to…") { model.showPushOptions() }
+            Button("Push", systemImage: "arrow.up.to.line") { model.push() }
+            Button("Push to…", systemImage: "arrow.up.right") { model.showPushOptions() }
             Divider()
-            Button("Push with Lease…") { model.showPushOptions(lease: true) }
+            Button("Push with Lease…", systemImage: "exclamationmark.arrow.triangle.2.circlepath") { model.showPushOptions(lease: true) }
         } label: { Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
         .menuIndicator(.hidden).fixedSize()
         .disabled(model.current == nil || model.ops.isRunning("push"))
