@@ -4,12 +4,6 @@ import CommittoCore
 struct PopoverView: View {
     @Environment(AppModel.self) var model
     @State private var query = ""
-    @State private var showClone = false
-    @State private var cloneURL = ""
-    @State private var cloneBranch = ""
-    @State private var cloneSubmodules = true
-    @State private var cloneSSHToHTTPS = false
-    @State private var cloneLFS = 0
 
     var filtered: [RepoSummary] {
         query.isEmpty ? model.recents : model.recents.filter { $0.repo.name.localizedCaseInsensitiveContains(query) || $0.branch.localizedCaseInsensitiveContains(query) }
@@ -35,7 +29,6 @@ struct PopoverView: View {
         }
         .frame(width: 400, height: 560)
         .background(.ultraThinMaterial)
-        .sheet(isPresented: $showClone) { cloneSheet }
     }
 
     var header: some View {
@@ -45,21 +38,21 @@ struct PopoverView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Jump to repo or branch", text: $query).textFieldStyle(.plain)
             }.padding(.horizontal, 10).padding(.vertical, 7).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-            if model.busy { ProgressView().controlSize(.small) }
+            if model.busy { ProgressView().controlSize(.small).help(model.busyLabel) }
         }.padding(14).padding(.bottom, -4)
     }
 
     var quickActions: some View {
         let items: [(String, String, () -> Void)] = [
             ("Open", "folder", { model.pickFolderAndOpen() }),
-            ("Clone", "square.and.arrow.down", { showClone = true }),
+            ("Clone", "square.and.arrow.down", { model.openMainWindow?(); model.closePopover?(); model.showClone = true }),
             ("Fetch all", "arrow.triangle.2.circlepath", { model.fetchAll() }),
             ("Lens", "eye.circle", { model.pane = .lens; model.openMainWindow?(); model.closePopover?() }),
             ("Scan", "lock.shield", { model.pane = .security; model.openMainWindow?(); model.closePopover?() }),
             ("CI", "gearshape.2", { model.pane = .ci; model.openMainWindow?(); model.closePopover?() }),
         ]
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-            ForEach(items, id: \.0) { item in QuickTile(title: item.0, symbol: item.1, action: item.2) }
+            ForEach(items, id: \.0) { item in QuickTile(title: item.0, symbol: item.1, running: item.0 == "Fetch all" && model.ops.isRunning("fetch-all"), action: item.2) }
         }
     }
 
@@ -85,46 +78,30 @@ struct PopoverView: View {
         HStack {
             Button { model.openMainWindow?(); model.closePopover?() } label: { Label("Open Committo", systemImage: "macwindow") }.buttonStyle(.plain)
             Spacer()
-            SettingsLink { Image(systemName: "gearshape") }.buttonStyle(.plain)
-            Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.buttonStyle(.plain)
+            SettingsLink { Image(systemName: "gearshape").frame(width: 24, height: 24).contentShape(Rectangle()) }.buttonStyle(.plain).help("Settings")
+            Button { NSApp.terminate(nil) } label: { Image(systemName: "power").frame(width: 24, height: 24).contentShape(Rectangle()) }.buttonStyle(.plain).help("Quit Committo")
         }.font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
     }
 
-    var cloneSheet: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Clone repository").font(.headline)
-            TextField("https://github.com/owner/repo.git", text: $cloneURL).textFieldStyle(.roundedBorder)
-            TextField("Branch (optional)", text: $cloneBranch).textFieldStyle(.roundedBorder)
-            Toggle("Initialise submodules", isOn: $cloneSubmodules)
-            Toggle("Use HTTPS for SSH submodule URLs", isOn: $cloneSSHToHTTPS).disabled(!cloneSubmodules)
-            Picker("Git LFS files", selection: $cloneLFS) {
-                Text("Download now").tag(0); Text("On demand").tag(1)
-            }
-            HStack { Spacer(); Button("Cancel") { showClone = false }
-                Button("Clone to ~/Developer") {
-                    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Developer")
-                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                    var o = CloneOptions()
-                    o.branch = cloneBranch.isEmpty ? nil : cloneBranch
-                    o.submodules = cloneSubmodules; o.sshToHTTPS = cloneSSHToHTTPS
-                    o.lfs = cloneLFS == 0 ? .now : .onDemand
-                    model.clone(cloneURL, to: dir, options: o); showClone = false
-                }.keyboardShortcut(.defaultAction).disabled(cloneURL.isEmpty) }
-        }.padding(20).frame(width: 360)
-    }
 }
 
 struct QuickTile: View {
-    let title: String, symbol: String, action: () -> Void
+    let title: String, symbol: String
+    var running = false
+    let action: () -> Void
     @State private var hover = false
     var body: some View {
-        Button(action: action) {
+        Button(action: { if !running { action() } }) {
             VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(hover ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(.primary))
+                ZStack {
+                    if running { ProgressView().controlSize(.small) }
+                    else { Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(hover ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(.primary)) }
+                }.frame(height: 20)
                 Text(title).font(.system(size: 11, weight: .medium))
             }.frame(maxWidth: .infinity).padding(.vertical, 11)
             .background(hover ? Theme.accent.opacity(0.14) : Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }.buttonStyle(.plain).onHover { hover = $0 }.animation(.easeOut(duration: 0.12), value: hover)
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }.buttonStyle(PressableStyle()).onHover { hover = $0 }.animation(.easeOut(duration: 0.12), value: hover)
     }
 }
 

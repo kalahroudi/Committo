@@ -16,6 +16,7 @@
   <a href="design/COVERAGE.md">Coverage</a> ·
   <a href="design/GIT-OPERATIONS.md">Git operations</a> ·
   <a href="design/QUALITY.md">Quality plan</a> ·
+  <a href="design/TOWER-PARITY.md">Tower parity</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
 
@@ -116,6 +117,7 @@ A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, b
 ## Build
 
 ```sh
+(cd engine && cargo build --release)   # optional Rust engine for large projects; the app finds it in engine/target in dev
 swift build            # core + CLI on Linux or macOS; app target on macOS only
 swift test             # 16 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
 Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the icon)
@@ -132,7 +134,9 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 | SwiftUI app, status item, icon script, `CIServer` (Network.framework) | **Compiles and launches on macOS (M0 build fixes done).** Layout and behaviour not yet verified; `CIServer` untested |
 | Tailscale CI runners | Mock and spec only; not tested against a real tailnet |
 | Bitbucket / Azure DevOps / Gitea | Auth + clone only; PR API not implemented |
-| Interactive rebase, conflict wizard, LFS, git-flow, SSH/GPG UI, submodule UI, file history/blame UI, branch comparison, patch export UI | Engine has some (blame, submodules, patch export, worktrees); UI not built |
+| Daily-driver UI: operation states and queue, activity bar with progress/cancel, notices, repo switcher, ⌘1–9 / ⌘K navigation, clone and Add Project sheets, conflict resolution banner, interactive rebase sheet, named branch/tag prompts, reset modes | **Built and compiled**; verified by hand on macOS (toolbar state, activity bar). See [design/TOWER-PARITY.md](design/TOWER-PARITY.md) for what is left |
+| `committo-engine` (Rust): large-project scan and staging with progress | **Built and tested** (cargo test + Swift tests); bundled universal by `Scripts/bundle.sh`; app falls back to plain git without it |
+| Git-flow, GPG UI, submodule UI, file history/blame UI, branch comparison, stash diff | Engine has some (blame, submodules, patch export, worktrees); UI not built |
 | Advanced workflows: stacked branches, automatic branch cleanup, PR-based merge detection, self-hosted provider presets | Not started |
 | Agent CLI flags (Codex, Gemini, Aider, Command Code, dsh) | Defaults are best guesses — verify with each tool's `--help` |
 | LAN CI runner | HTTP + token only (no TLS); remote runs need the work pushed to `origin` |
@@ -140,7 +144,8 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 ## Git feature coverage
 
 Done/partial: clone & accounts (clone options: branch, depth, sparse, LFS modes, submodules with per-item results), status w/ diffs, hunk and line-level staging, SSH commit signing with verified badges, commit/amend, AI commit messages, discard, ignore, stash, branches/tags/remotes, merge/rebase/cherry-pick/revert, force-with-lease, history search, undo, reflog, worktrees, submodules (engine), dark mode, command-line tool, PRs (GitHub/GitLab).
-Missing: conflict wizard, interactive rebase UI (engine done), git-flow, LFS size prompt and install offer, fork and sync UI (engine done), profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
+Also done: conflict resolution (ours/theirs/mark resolved/merge tool, Continue/Skip/Abort), interactive rebase UI, large-project setup with the Rust engine.
+Missing: git-flow, LFS size prompt and install offer, fork and sync UI (engine done), profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
 
 ## Share the mockup (GitHub Pages)
 

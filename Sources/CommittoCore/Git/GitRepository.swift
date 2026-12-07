@@ -31,8 +31,10 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
     }
 
     // MARK: Reading
-    public func status() async throws -> RepoStatus {
+    /// Working-copy status. At most `maxEntries` changes are kept (totals are always exact).
+    public func status(maxEntries: Int = 5_000) async throws -> RepoStatus {
         var parser = StatusParser()
+        parser.maxEntries = maxEntries
         for try await entry in gitRecords(["status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"], separator: 0) {
             parser.feed(String(decoding: entry, as: UTF8.self))
         }
@@ -198,6 +200,20 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
         if checkout { try await git(["switch", "-c", name] + (from.map { [$0] } ?? [])) } else { try await git(["branch", name] + (from.map { [$0] } ?? [])) }
     }
     public func deleteBranch(_ name: String, force: Bool = false) async throws { try await git(["branch", force ? "-D" : "-d", name]) }
+    public func renameBranch(_ name: String, to new: String) async throws { try await git(["branch", "-m", name, new]) }
+    /// Checks out a remote branch (`origin/feature`) as a local branch that tracks it.
+    public func checkoutTracking(_ remoteBranch: String) async throws {
+        let local = remoteBranch.split(separator: "/", maxSplits: 1).last.map(String.init) ?? remoteBranch
+        if (try? await git(["rev-parse", "--verify", "-q", "refs/heads/\(local)"])) != nil { try await git(["switch", local]) }
+        else { try await git(["switch", "--track", remoteBranch]) }
+    }
+    public func deleteRemoteBranch(_ remoteBranch: String) async throws {
+        let parts = remoteBranch.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        try await git(["push", parts[0], "--delete", parts[1]])
+    }
+    public func deleteTag(_ name: String) async throws { try await git(["tag", "-d", name]) }
+    public func pushTag(_ name: String, remote: String = "origin") async throws { try await git(["push", remote, "refs/tags/\(name)"]) }
     public func fetch(prune: Bool = true) async throws { try await git(["fetch", "--all"] + (prune ? ["--prune"] : [])) }
     public func pull(rebase: Bool = false) async throws { try await git(["pull"] + (rebase ? ["--rebase", "--autostash"] : ["--ff-only"])) }
     public func push(forceWithLease: Bool = false, setUpstream: Bool = false) async throws {

@@ -129,9 +129,16 @@ struct MCPTab: View {
 
 struct GeneralTab: View {
     @AppStorage("menuBarOnly") var menuBarOnly = false
+    @AppStorage("autoFetchMinutes") var autoFetchMinutes = 10
     var body: some View {
         Form {
             Toggle("Launch to menu bar only (no window)", isOn: $menuBarOnly)
+            Picker("Check for new commits", selection: $autoFetchMinutes) {
+                Text("Every 5 minutes").tag(5); Text("Every 10 minutes").tag(10); Text("Every 30 minutes").tag(30); Text("Never").tag(-1)
+            }
+            LabeledContent("Large-project engine") {
+                Text(Engine.locate().map { "Found: \(($0 as NSString).lastPathComponent)" } ?? "Not found (using plain git)").foregroundStyle(.secondary)
+            }
             Text("Committo discovers repos under ~/Developer, ~/Code, ~/Projects, ~/src and ~/Documents/GitHub.").font(.caption).foregroundStyle(.secondary)
         }.formStyle(.grouped)
     }

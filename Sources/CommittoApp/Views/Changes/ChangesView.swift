@@ -5,56 +5,131 @@ struct ChangesView: View {
     @Environment(AppModel.self) var model
     @State private var selected: FileChange?
     @State private var diff: FileDiff?
+    @State private var loadingDiff = false
     @State private var message = ""
     @State private var amend = false
     @State private var generating = false
+    @State private var confirmDiscard: FileChange?
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                List(selection: Binding(get: { selected?.id }, set: { id in selected = model.status.changes.first { $0.id == id } })) {
-                    fileSection("Staged", model.status.staged, staged: true)
-                    fileSection("Changes", model.status.unstaged, staged: false)
-                }.listStyle(.inset)
+                if model.status.isTruncated { truncatedBanner }
+                Group {
+                    if model.loading { LoadingState(title: "Reading changes…") }
+                    else {
+                        List(selection: Binding(get: { selected?.id }, set: { id in selected = model.status.changes.first { $0.id == id } })) {
+                            conflictSection
+                            fileSection("Staged", model.status.staged, staged: true, total: model.status.stagedTotal)
+                            fileSection("Changes", model.status.unstaged.filter { $0.kind != .conflicted }, staged: false, total: model.status.unstagedTotal - model.status.conflictedTotal)
+                        }.listStyle(.inset)
+                    }
+                }.frame(maxHeight: .infinity)
                 commitBox
-            }.frame(minWidth: 280, idealWidth: 320, maxWidth: 420)
+            }.frame(minWidth: 300, idealWidth: 340, maxWidth: 460)
             Group {
-                if let diff { DiffView(diff: diff, staged: selected?.staged ?? false) { Task { await load() } } }
-                else { EmptyState(symbol: "doc.text.magnifyingglass", title: model.status.isClean ? "Working tree clean" : "Select a file", message: model.status.isClean ? "Nothing to commit." : "Pick a change to see its diff.") }
+                if loadingDiff && diff == nil { LoadingState(title: "Loading diff…") }
+                else if let diff { DiffView(diff: diff, staged: selected?.staged ?? false) }
+                else if let f = selected, f.kind == .conflicted { ConflictDetail(path: f.path) }
+                else { EmptyState(symbol: "doc.text.magnifyingglass", title: model.status.isClean ? "Working tree clean" : "Select a file",
+                                  message: model.status.isClean ? "Nothing to commit." : "Pick a change to see its diff.") }
             }.frame(minWidth: 400)
         }
-        .onChange(of: selected) { _, _ in Task { await load() } }
-        .onChange(of: model.status.changes.count) { _, _ in Task { await load() } }
+        .task(id: "\(selected?.id ?? "")#\(model.statusVersion)") { await load() }
+        .confirmationDialog("Discard changes to \(confirmDiscard.map { ($0.path as NSString).lastPathComponent } ?? "")?",
+                            isPresented: Binding(get: { confirmDiscard != nil }, set: { if !$0 { confirmDiscard = nil } }), titleVisibility: .visible) {
+            Button("Discard", role: .destructive) {
+                if let f = confirmDiscard { model.perform("Discarding \((f.path as NSString).lastPathComponent)", key: "discard:\(f.path)") { try await $0.discard([f.path], untracked: f.kind == .untracked) } }
+            }
+        } message: { Text(confirmDiscard?.kind == .untracked ? "The new file is deleted from disk." : "Your edits to this file are lost. This can't be undone.") }
     }
 
-    @ViewBuilder func fileSection(_ title: String, _ files: [FileChange], staged: Bool) -> some View {
+    var truncatedBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "square.stack.3d.up.fill").foregroundStyle(.blue)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(model.status.totalCount.formatted()) changes").font(.callout.weight(.semibold))
+                Text("Showing the first \(model.status.changes.count.formatted()) to keep things fast.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            ActionButton(title: "Stage all", symbol: "plus.circle", key: "stage-all", help: "Stage every change with live progress") { model.stageAllWithProgress() }
+        }.padding(10).background(Color.blue.opacity(0.1))
+    }
+
+    @ViewBuilder var conflictSection: some View {
+        let conflicts = model.status.changes.filter { $0.kind == .conflicted }
+        if !conflicts.isEmpty {
+            SwiftUI.Section {
+                ForEach(conflicts) { f in
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).frame(width: 16)
+                        fileName(f)
+                        Spacer()
+                        RowAction(symbol: "arrow.left.circle", help: "Use my version (ours)", key: "resolve:\(f.path)") {
+                            model.perform("Using my version of \((f.path as NSString).lastPathComponent)", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .ours) } }
+                        RowAction(symbol: "arrow.right.circle", help: "Use their version (theirs)", key: "resolve:\(f.path)") {
+                            model.perform("Using their version of \((f.path as NSString).lastPathComponent)", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .theirs) } }
+                    }.tag(f.id).contextMenu { conflictMenu(f) }
+                }
+            } header: { Text("Conflicts · \(conflicts.count)").foregroundStyle(.orange) }
+        }
+    }
+
+    @ViewBuilder func conflictMenu(_ f: FileChange) -> some View {
+        Button("Use my version") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .ours) } }
+        Button("Use their version") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .theirs) } }
+        Button("Mark as resolved") { model.perform("Marking resolved", key: "resolve:\(f.path)") { try await $0.markResolved(f.path) } }
+        Divider()
+        Button("Open in merge tool") { model.perform("Opening merge tool", key: "mergetool:\(f.path)") { r in
+            if try await !r.openMergeTool(f.path) { throw EngineError(message: "No merge tool is configured. Set one with git config merge.tool (e.g. opendiff, kaleidoscope).") } } }
+        Button("Open in editor") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
+    }
+
+    func fileName(_ f: FileChange) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text((f.path as NSString).lastPathComponent).lineLimit(1)
+            let dir = (f.path as NSString).deletingLastPathComponent
+            if !dir.isEmpty { Text(dir).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+        }
+    }
+
+    @ViewBuilder func fileSection(_ title: String, _ files: [FileChange], staged: Bool, total: Int) -> some View {
         if !files.isEmpty {
             SwiftUI.Section {
                 ForEach(files) { f in
                     HStack(spacing: 8) {
                         Text(f.kind.rawValue == "?" ? "U" : f.kind.rawValue).font(.system(size: 10, weight: .bold, design: .monospaced)).frame(width: 16, height: 16)
                             .background(color(f.kind).opacity(0.2), in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(color(f.kind))
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text((f.path as NSString).lastPathComponent).lineLimit(1)
-                            Text((f.path as NSString).deletingLastPathComponent).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                        }
+                        fileName(f)
                         Spacer()
-                        IconButton(symbol: staged ? "minus.circle" : "plus.circle", help: staged ? "Unstage" : "Stage") {
-                            model.perform(staged ? "Unstaging" : "Staging") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) }
+                        RowAction(symbol: staged ? "minus.circle" : "plus.circle", help: staged ? "Unstage" : "Stage", key: "stage:\(f.path)") {
+                            model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) }
                         }
                     }.tag(f.id)
                     .contextMenu {
-                        if !staged { Button("Discard changes", role: .destructive) { model.perform("Discarding") { try await $0.discard([f.path], untracked: f.kind == .untracked) } } }
-                        Button("Ignore…") { try? model.current?.gitignoreAdd(f.path); Task { await model.refresh() } }
+                        Button(staged ? "Unstage" : "Stage") { model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) } }
+                        if !staged { Button("Discard changes…", role: .destructive) { confirmDiscard = f } }
+                        Button("Ignore") { model.perform("Ignoring", key: "ignore:\(f.path)") { try $0.gitignoreAdd(f.path) } }
+                        Divider()
+                        Button("Open in editor") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
                         Button("Reveal in Finder") { if let r = model.current { model.reveal(r.url.appendingPathComponent(f.path)) } }
+                        Button("Copy path") { model.copyToPasteboard(f.path) }
                     }
                 }
             } header: {
-                HStack { Text("\(title) · \(files.count)")
+                HStack { Text("\(title) · \(total.formatted())")
                     Spacer()
-                    Button(staged ? "Unstage all" : "Stage all") { model.perform("Staging") { staged ? try await $0.unstage(files.map(\.path)) : try await $0.stageAll() } }.buttonStyle(.link).font(.caption) }
+                    let key = staged ? "unstage-all" : "stage-all"
+                    if model.ops.isRunning(key) { ProgressView().controlSize(.mini) }
+                    Button(staged ? "Unstage all" : "Stage all") {
+                        if staged { model.perform("Unstaging all", key: key) { try await $0.unstage(["."]) } } else { model.stageAllWithProgress() }
+                    }.buttonStyle(.link).font(.caption).disabled(model.ops.isRunning(key)) }
             }
         }
+    }
+
+    var canCommit: Bool {
+        !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (model.status.stagedTotal > 0 || amend) && !model.status.hasConflicts
     }
 
     var commitBox: some View {
@@ -62,18 +137,33 @@ struct ChangesView: View {
             ZStack(alignment: .topTrailing) {
                 TextEditor(text: $message).font(.system(size: 13)).frame(height: 84).scrollContentBackground(.hidden)
                     .padding(6).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                Button { generate() } label: { if generating { ProgressView().controlSize(.small) } else { Image(systemName: "sparkles") } }
-                    .buttonStyle(.plain).padding(8).help("Write commit message with \(model.agent?.displayName ?? "an agent")").disabled(model.status.staged.isEmpty || model.agent == nil)
+                    .overlay(alignment: .topLeading) {
+                        if message.isEmpty { Text(amend ? "New message for the last commit" : "Commit message").foregroundStyle(.tertiary).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false) }
+                    }
+                Button { generate() } label: {
+                    Group { if generating { ProgressView().controlSize(.small) } else { Image(systemName: "sparkles") } }.frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(6).help(generating ? "Writing a message…" : "Write commit message with \(model.agent?.displayName ?? "an agent")")
+                .disabled(generating || model.status.stagedTotal == 0 || model.agent == nil)
             }
             HStack {
-                Toggle("Amend", isOn: $amend).toggleStyle(.checkbox).font(.caption)
+                Toggle("Amend", isOn: $amend).toggleStyle(.checkbox).font(.caption).help("Replace the last commit with this one")
                 Spacer()
-                Button { let m = message; model.perform("Committing") { try await $0.commit(m, amend: amend) }; message = ""; amend = false } label: {
-                    Label("Commit", systemImage: "checkmark.circle.fill") }
-                    .buttonStyle(.borderedProminent).tint(Theme.accent).disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (model.status.staged.isEmpty && !amend))
+                if model.status.hasConflicts { Text("Resolve conflicts first").font(.caption).foregroundStyle(.orange) }
+                else if model.status.stagedTotal == 0 && !amend && !model.status.isClean { Text("Stage changes to commit").font(.caption).foregroundStyle(.secondary) }
+                ActionButton(title: amend ? "Amend" : "Commit\(model.status.stagedTotal > 0 ? " \(model.status.stagedTotal.formatted())" : "")",
+                             symbol: "checkmark.circle.fill", key: "commit", help: "Commit staged changes (⌘↩)", prominent: true, enabled: canCommit) { commit() }
                     .keyboardShortcut(.return, modifiers: .command)
             }
         }.padding(10).background(.bar)
+    }
+
+    /// The message is cleared only after git accepts the commit, so a failed commit (hook, signing) loses nothing.
+    func commit() {
+        guard canCommit else { return }
+        let m = message, a = amend
+        model.perform(a ? "Amending" : "Committing", key: "commit", success: a ? "Commit amended" : "Committed",
+                      onSuccess: { message = ""; amend = false }) { try await $0.commit(m, amend: a) }
     }
 
     func generate() {
@@ -81,23 +171,71 @@ struct ChangesView: View {
         generating = true
         Task {
             defer { generating = false }
-            let d = (try? await Shell.check("git", ["diff", "--cached"], cwd: repo.url)) ?? ""
-            let prompt = "Write a concise Conventional Commits message (subject ≤72 chars, optional short body) for this staged diff. Output only the message, no code fences.\n\n\(d.prefix(30_000))"
-            if let r = try? await agent.complete(AgentTask(prompt: prompt, workingDirectory: repo.url, maxTurns: 1)) { message = r.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            do {
+                let d = try await Shell.check("git", ["diff", "--cached"], cwd: repo.url, maxOutput: 4 << 20)
+                let prompt = "Write a concise Conventional Commits message (subject ≤72 chars, optional short body) for this staged diff. Output only the message, no code fences.\n\n\(d.prefix(30_000))"
+                let r = try await agent.complete(AgentTask(prompt: prompt, workingDirectory: repo.url, maxTurns: 1))
+                message = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            } catch { model.report(error) }
         }
     }
 
     func load() async {
         guard let f = selected, let repo = model.current else { diff = nil; return }
+        if f.kind == .conflicted { diff = nil; return }
+        loadingDiff = true
+        defer { loadingDiff = false }
         if f.kind == .untracked { diff = repo.untrackedContent(f.path); return }
-        diff = try? await repo.diff(path: f.path, staged: f.staged).first
+        let d = try? await repo.diff(path: f.path, staged: f.staged).first
+        if !Task.isCancelled { diff = d }
     }
     func color(_ k: ChangeKind) -> Color { switch k { case .added, .untracked: .green; case .deleted: .red; case .renamed, .copied: .blue; case .conflicted: .orange; default: .yellow } }
 }
 
+/// A small icon button for list rows with a 24pt target and a spinner while its work runs.
+struct RowAction: View {
+    @Environment(AppModel.self) var model
+    let symbol: String, help: String, key: String, action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        let running = model.ops.isRunning(key)
+        Button { if !running { action() } } label: {
+            ZStack {
+                if running { ProgressView().controlSize(.mini) } else { Image(systemName: symbol).font(.system(size: 13, weight: .medium)) }
+            }
+            .frame(width: 26, height: 26)
+            .background(hover ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }.buttonStyle(PressableStyle()).onHover { hover = $0 }.help(running ? "Working…" : help)
+    }
+}
+
+/// Shown for a conflicted file: what the choices mean, as buttons.
+struct ConflictDetail: View {
+    @Environment(AppModel.self) var model
+    let path: String
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 34, weight: .light)).foregroundStyle(.orange)
+            Text((path as NSString).lastPathComponent).font(.headline)
+            Text("Both sides changed this file. Keep one side whole, or fix it by hand and mark it resolved.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            HStack(spacing: 10) {
+                ActionButton(title: "Use mine", symbol: "arrow.left.circle", key: "resolve:\(path)") { model.perform("Using my version", key: "resolve:\(path)") { try await $0.resolve(path, using: .ours) } }
+                ActionButton(title: "Use theirs", symbol: "arrow.right.circle", key: "resolve:\(path)") { model.perform("Using their version", key: "resolve:\(path)") { try await $0.resolve(path, using: .theirs) } }
+                ActionButton(title: "Mark resolved", symbol: "checkmark.circle", key: "resolve:\(path)", prominent: true) { model.perform("Marking resolved", key: "resolve:\(path)") { try await $0.markResolved(path) } }
+            }
+            HStack(spacing: 16) {
+                Button("Open in editor") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(path)) } }
+                Button("Open in merge tool") { model.perform("Opening merge tool", key: "mergetool:\(path)") { r in
+                    if try await !r.openMergeTool(path) { throw EngineError(message: "No merge tool is configured. Set one with git config merge.tool (e.g. opendiff).") } } }
+            }.buttonStyle(.link).font(.callout)
+        }.padding(40).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 struct DiffView: View {
     @Environment(AppModel.self) var model
-    let diff: FileDiff, staged: Bool, onChange: () -> Void
+    let diff: FileDiff, staged: Bool
     /// Changed lines ticked for line-level staging, by `DiffLine.id` (unique within one file's diff).
     @State private var selection = Set<Int>()
     @State private var discardHunk: DiffHunk?
@@ -167,7 +305,7 @@ struct DiffView: View {
     func run(_ h: DiffHunk, _ action: Action) {
         let chosen = Set(ids(h)).intersection(selection), file = diff
         let label = action == .stage ? "Staging lines" : action == .unstage ? "Unstaging lines" : "Discarding lines"
-        model.perform(label) { repo in
+        model.perform(label, key: "lines:\(file.path)#\(h.id)") { repo in
             switch action {
             case .stage: try await repo.stageLines(file, hunk: h, lines: chosen)
             case .unstage: try await repo.unstageLines(file, hunk: h, lines: chosen)
@@ -175,11 +313,9 @@ struct DiffView: View {
             }
         }
         selection = []; discardHunk = nil
-        onChange()
     }
     func applyWhole(_ h: DiffHunk) {
         let patch = diff.header + "\n" + h.patch
-        model.perform(staged ? "Unstaging hunk" : "Staging hunk") { try await $0.applyPatch(patch, reverse: staged) }
-        onChange()
+        model.perform(staged ? "Unstaging hunk" : "Staging hunk", key: "hunk:\(diff.path)#\(h.id)") { try await $0.applyPatch(patch, reverse: staged) }
     }
 }

@@ -17,7 +17,7 @@ Status: **draft for approval**. The clickable mockup is `design/mockup/index.htm
 ## 2. Platform and architecture
 
 - macOS 14+, Swift 5.9+/SwiftUI, universal binary. Git is executed through the system `git` CLI (hooks, signing, LFS, credential helpers behave as in a terminal).
-- Modules: `CommittoCore` (Foundation-only: git, providers, agents, scan, CI, MCP, action registry), `Committo` (SwiftUI app), `committo` (CLI: `mcp`, `ci-serve`, `scan`).
+- Modules: `CommittoCore` (Foundation-only: git, providers, agents, scan, CI, MCP, action registry), `Committo` (SwiftUI app), `committo` (CLI: `mcp`, `ci-serve`, `scan`), `committo-engine` (Rust, optional: whole-tree jobs such as scanning a large project and staging it with progress, at background CPU/IO priority; Core falls back to git/Foundation when it is absent).
 - Secrets in the macOS Keychain. No telemetry by default.
 - **Brand:** logo A, "Landing" (a branch merging onto main under a HEAD ring; ink, teal, coral). Assets: `docs/assets/logo.svg`, `docs/assets/menubar.svg` (template glyph), `Scripts/make-icon.swift` (app icon). Wordmark in Bricolage Grotesque Bold.
 - Distribution: notarized, Developer ID signed `.app` in a DMG; updates via Sparkle (§12).
@@ -161,6 +161,7 @@ Every milestone also carries its quality work from `design/QUALITY.md`. A milest
 |---|---|---|---|
 | M0 | Build the existing scaffold on a Mac; fix compile errors; icon + bundle | App launches, popover and window usable | Sanitizers (address, thread, undefined) and strict concurrency in CI; deinit canaries for window and popover controllers; move the launch-time repo scan off the main thread; tear down the menu-bar timer |
 | M1 | Core git parity (§4, `GIT-OPERATIONS.md`), line staging, signing, clone with LFS and submodules, fork and sync, interactive rebase, reset and force-with-lease flows | Daily-drive on own repos | Streaming parsers with output caps (no unbounded buffers); one process supervisor that kills whole process trees on cancel, timeout and quit; ring buffers for CI and agent logs; paged graph layout with cache; batched Lens scan; per-repo write queue; replace or test the 8 `@unchecked Sendable` spots; undo-equality property tests for every working-copy and history operation; every catalog row has a test |
+| M1.5 | Daily driver to replace Tower (`TOWER-PARITY.md`): operation states, activity bar, notices, navigation, conflict resolution, interactive rebase UI, clone / Add Project, Rust `committo-engine` for large projects | Use Committo instead of Tower for a week on own repos | Engine `cargo test` + clippy in CI; 150k-file scan < 1 s and < 50 MB; every action button keyed to an operation (no double runs); no modal error alerts |
 | M2 | Diff/merge tool (§5) with AI link | Resolve real conflicts without leaving app | Result never contains conflict markers; undo restores the pre-resolution state; preview-equals-reality test for merge, squash and rebase |
 | M3 | PRs/issues + gates (§7), CI runners | Review a PR end to end locally | Provider contract tests; CI and agent cancellation tests (no orphan processes); weekly 24-hour soak starts; memory-pressure response test |
 | M4 | Repo wizard + rulesets (§6) | New repo to first green CI in one screen | Wizard and ruleset tests against a throwaway GitHub repo; failure-injection tests (disk full, network drop, killed git) |
