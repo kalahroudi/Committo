@@ -20,7 +20,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
   - Add Project with the Rust engine: scan, ignore and LFS suggestions, staged first commit with progress.
   - Fork and sync with upstream.
 - **Everyday work:**
-  - Line and hunk staging, discard with confirmation, commit/amend.
+  - Line and hunk staging, discard with confirmation.
+  - Commit composer: templates, co-author picker, signoff, message history (↑ recalls, failed attempts kept), 50/72 hints, fixup/squash for autosquash, empty commit, amend keeping the message.
   - History paging and filters: branch, author, path, message/hash.
   - File history (follows renames) and blame.
   - Stash with message or only some files, stash diff, stash to branch.
@@ -58,7 +59,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Clone | ✅ | Pick from account repo lists; LFS size prompt and git-lfs install offer | P1 |
 | Add existing folder / init | ✅ | — | — |
 | Status, stage, discard | ✅ incl. line/hunk staging | Folder tree view | P1 |
-| Commit, amend | ✅ | Templates, co-author picker, message history, signoff | P1 |
+| Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
 | Signing | 🟡 SSH | GPG and 1Password | P1 |
 | Fetch / pull / push | ✅ incl. lease, pull strategies | Push several branches at once | P2 |
 | History graph | ✅ paging and filters | Content search (pickaxe/grep); remember filters per repo | P1 |
@@ -67,7 +68,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Branches | ✅ create/switch/rename/delete, remote tracking | Switch with carry/stash/discard choice; detached-HEAD banner; drag-and-drop merge/rebase | P1 / P2 |
 | Merge / rebase | ✅ merge preview sheet: merge commit / fast-forward only / squash / rebase, before/after graph, files with result diff, conflicts with region counts, from Branches (menu, drag onto current), History and ⌘K | Provider-side merge options and ruleset locks (§7.6) | P2 |
 | Conflict resolution | ✅ banner, built-in 3-way merge editor (per-hunk choices, edit, AI suggestion, undo resolution), mine/theirs, mark resolved, external tool | — | — |
-| Interactive rebase | ✅ | Fixup/squash commit from History; rebase `--onto` | P2 |
+| Interactive rebase | ✅ incl. fixup/squash commits from History and the composer | Rebase `--onto` | P2 |
 | Cherry-pick / revert | 🟡 single commit | Multi-commit selection, `-x`, merge parent | P1 |
 | Reset / undo / reflog | ✅ | Undo beyond the last history change | P1 |
 | Stash | ✅ | Stash individual hunks | P2 |
@@ -89,7 +90,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 
 1. ~~**M2 built-in 3-way merge editor** (P0)~~: done (`MergeEditorSheet`, `MergeDocument`, `ConflictResolution.swift`). No P0 left.
 2. ~~**Merge preview** (P1)~~: done (`MergeSheet`, `GitRepository.previewIntegration(_:mode:)`, `integrate(_:mode:)`; tested equal to the real fast-forward, merge commit, squash and rebase).
-3. **Commit composer** (P1): templates, co-authors, message history, signoff.
+3. ~~**Commit composer** (P1)~~: done (`CommitComposer.swift` in Core and Views/Changes): templates, co-authors, message history, signoff, subject checks, fixup/squash, empty commit.
 4. **Branch and remote management** (P1):
    - Switch with a carry/stash/discard choice (the engine is done in `ResetFlow`).
    - Detached-HEAD banner.

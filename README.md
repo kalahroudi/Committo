@@ -130,8 +130,8 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 
 | Area | State |
 |---|---|
-| Milestones | **M0, M1, M1.5, M2 done, merge preview done.** Next: M3–M6 ([SPEC §14](design/SPEC.md)) |
-| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 262 tests |
+| Milestones | **M0, M1, M1.5, M2 done; merge preview and commit composer done.** Next: branch/remote management, then M3–M6 ([SPEC §14](design/SPEC.md)) |
+| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 282 tests |
 | SecurityCage installer (pin, verify, self-test, update, rollback), scan, MCP tools | **Compiled and tested live** against github.com/kalahroudi/securitycage; UI is mock only |
 | SwiftUI app, status item, icon script | **Builds, launches and is used daily on macOS** (`Scripts/bundle.sh` → `dist/Committo.app`) |
 | `CIServer` (Network.framework) | Compiles; untested |
@@ -146,6 +146,7 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 | Merge preview (SPEC §7.6) | **Built and tested**: Merge sheet replaces direct merge/rebase; pick branch and mode (merge commit, fast-forward only, squash, rebase), before/after mini graph, one-line summary, ahead/behind, commits that get new hashes, files with result diff, conflicts with region counts; live recompute; conflicts open the merge editor, squash prepares the commit message. Opened from Branches (menu or drag onto current), History and ⌘K |
 | Fork and sync with upstream | **Built and tested**: Fork sheet (fork → clone → add upstream), Add upstream, Sync with upstream (preview, fast-forward / rebase / merge / reset, backup ref, leased push); verified by hand against local repos |
 | M1 quality: batched Agent Lens scan, checked `Sendable` everywhere in Core, undo-equality property tests, catalog coverage check | **Done**; `CatalogCoverageTests` prints the catalog rows still not built |
+| Commit composer (Tower parity item 3) | **Built and tested**: `commit.template` and per-repo templates in `.committo/commit-templates/<name>.txt`, co-author picker from `git shortlog` (authors and existing Co-authored-by), trailers parsed and added without duplicates, signoff remembered per repo (`committo.signoff`), message history per repo in Application Support (last 30, failed attempts kept, secrets refused, ↑ recalls), 50/72 subject hints, fixup / squash commits (composer and History menu), empty commit, amend keeping the message |
 | Built-in 3-way merge editor (M2) | **Built and tested**: base/mine/theirs read from index stages; diff3 regions with per-hunk mine / theirs / both (either order) / base / edit; whole-file editing; save refuses markers and stages; undo puts the exact conflict back (stages and working file); delete/modify, add/add, binary and >4 MB files handled; AI suggestion per hunk (shows what is sent on first use, applies only on click); `merge-tree` preview matches real merge, squash and rebase. External merge tool kept as an option |
 | Git-flow, GPG UI, submodule UI, branch comparison | Engine has some (submodules, patch export, worktrees); UI not built |
 | Advanced workflows: stacked branches, automatic branch cleanup, PR-based merge detection, self-hosted provider presets | Not started |
@@ -154,7 +155,7 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 
 ## Git feature coverage
 
-Done/partial: clone & accounts (clone options: branch, depth, sparse, LFS modes, submodules with per-item results), status w/ diffs, hunk and line-level staging, SSH commit signing with verified badges, commit/amend, AI commit messages, discard, ignore, stash, branches/tags/remotes, merge/rebase/cherry-pick/revert, force-with-lease, history search, undo, reflog, worktrees, submodules (engine), dark mode, command-line tool, PRs (GitHub/GitLab).
+Done/partial: clone & accounts (clone options: branch, depth, sparse, LFS modes, submodules with per-item results), status w/ diffs, hunk and line-level staging, SSH commit signing with verified badges, commit/amend with the commit composer (templates, co-authors, signoff, message history, fixup/squash, empty), AI commit messages, discard, ignore, stash, branches/tags/remotes, merge/rebase/cherry-pick/revert, force-with-lease, history search, undo, reflog, worktrees, submodules (engine), dark mode, command-line tool, PRs (GitHub/GitLab).
 Also done: conflict resolution (built-in 3-way merge editor, ours/theirs/mark resolved/undo resolution/external merge tool, Continue/Skip/Abort), interactive rebase UI, large-project setup with the Rust engine, history paging and filters, file history and blame, push options and force-with-lease UI, stash with message / partial stash / stash diff, fork and sync UI.
 Missing: git-flow, LFS size prompt and install offer, profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
 
