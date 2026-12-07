@@ -3,7 +3,10 @@ on: [push, pull_request]
 jobs:
   core-linux:
     runs-on: ubuntu-latest
-    container: swift:6.0
+    container:
+      image: swift:6.0
+      # Lets the TSan step turn off address randomisation (setarch -R); see below.
+      options: --security-opt seccomp=unconfined
     steps:
       - uses: actions/checkout@v4
       - run: swift build --target CommittoCore -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
@@ -13,7 +16,9 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0
       # act (ACT=true) runs this job in an arm64 Linux VM where TSan cannot start; GitHub's x86_64 runner is the reference.
-      - run: swift test --sanitize=thread
+      # Newer runner kernels randomise mmap with more bits than Swift 6.0's TSan accepts
+      # ("FATAL: ThreadSanitizer: unexpected memory mapping"), so run it with randomisation off.
+      - run: setarch "$(uname -m)" -R swift test --sanitize=thread
         if: ${{ !env.ACT }}
   engine:
     runs-on: ubuntu-latest
