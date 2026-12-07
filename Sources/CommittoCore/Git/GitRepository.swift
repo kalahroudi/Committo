@@ -146,16 +146,6 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
             let f = $0.components(separatedBy: GitParse.us)
             return f.count == 4 ? ReflogEntry(selector: f[0], hash: f[1], message: f[2], date: Date(timeIntervalSince1970: TimeInterval(f[3]) ?? 0)) : nil }
     }
-    public func blame(_ path: String) async throws -> [BlameLine] {
-        let out = try await git(["blame", "--line-porcelain", "--", path])
-        var lines: [BlameLine] = [], hash = "", author = "", n = 0
-        for l in out.components(separatedBy: "\n") {
-            if l.hasPrefix("\t") { n += 1; lines.append(.init(line: n, hash: String(hash.prefix(7)), author: author, text: String(l.dropFirst()))) }
-            else if l.hasPrefix("author ") { author = String(l.dropFirst(7)) }
-            else if l.count >= 40, let first = l.split(separator: " ").first, first.count == 40, first.allSatisfy(\.isHexDigit) { hash = String(first) }
-        }
-        return lines
-    }
     public func conflictedFiles() async throws -> [String] { try await git(["diff", "--name-only", "--diff-filter=U"]).split(separator: "\n").map(String.init) }
     public func fileContent(_ path: String, at rev: String = "HEAD") async throws -> String { try await git(["show", "\(rev):\(path)"]) }
 

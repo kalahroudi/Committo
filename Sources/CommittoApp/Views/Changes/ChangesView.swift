@@ -36,6 +36,7 @@ struct ChangesView: View {
             }.frame(minWidth: 400)
         }
         .task(id: "\(selected?.id ?? "")#\(model.statusVersion)") { await load() }
+        .onChange(of: selected?.path, initial: true) { _, p in model.selectedFile = p }
         .confirmationDialog("Discard changes to \(confirmDiscard.map { ($0.path as NSString).lastPathComponent } ?? "")?",
                             isPresented: Binding(get: { confirmDiscard != nil }, set: { if !$0 { confirmDiscard = nil } }), titleVisibility: .visible) {
             Button("Discard", role: .destructive) {
@@ -110,6 +111,9 @@ struct ChangesView: View {
                         Button(staged ? "Unstage" : "Stage") { model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) } }
                         if !staged { Button("Discard changes…", role: .destructive) { confirmDiscard = f } }
                         Button("Ignore") { model.perform("Ignoring", key: "ignore:\(f.path)") { try $0.gitignoreAdd(f.path) } }
+                        Divider()
+                        Button("Show file history…") { model.showFileHistory(f.path) }.disabled(f.kind == .untracked)
+                        Button("Blame…") { model.showFileHistory(f.path, tab: .blame) }.disabled(f.kind == .untracked || f.kind == .deleted)
                         Divider()
                         Button("Open in editor") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
                         Button("Reveal in Finder") { if let r = model.current { model.reveal(r.url.appendingPathComponent(f.path)) } }

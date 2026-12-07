@@ -22,6 +22,7 @@ struct MainWindow: View {
         .sheet(isPresented: $model.showStash) { StashSheet() }
         .sheet(item: $model.addProject) { AddProjectSheet(folder: $0.url) }
         .sheet(item: $model.pushRequest) { PushSheet(request: $0) }
+        .sheet(item: $model.fileHistory) { FileHistorySheet(target: $0) }
         .background { PaneShortcuts() }
     }
 
@@ -337,6 +338,11 @@ struct CommandPalette: View {
         ]
         a += PullStrategy.allCases.filter { $0 != model.pullDefault }.map { s in
             PaletteAction(title: "Set pull default: \(s.title)", symbol: "gearshape", key: "pull-default") { $0.setPullDefault(s) }
+        }
+        if model.current != nil, let f = model.selectedFile {
+            let name = (f as NSString).lastPathComponent
+            a.insert(.init(title: "Show history of \(name)", symbol: "clock.arrow.circlepath") { $0.showFileHistory(f, afterDismiss: true) }, at: 0)
+            a.insert(.init(title: "Blame \(name)", symbol: "text.line.first.and.arrowtriangle.forward") { $0.showFileHistory(f, tab: .blame, afterDismiss: true) }, at: 1)
         }
         if let op = model.inProgress {
             a.insert(.init(title: "Continue \(op.title.lowercased())", symbol: "play.fill", key: "op-continue") { $0.continueOperation() }, at: 0)

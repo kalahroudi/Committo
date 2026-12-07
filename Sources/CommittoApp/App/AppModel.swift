@@ -50,6 +50,10 @@ final class AppModel {
     var showRepoSwitcher = false
     /// Folder waiting to be set up as a repository (Add Project sheet).
     var addProject: IdentifiableURL?
+    /// File history / blame sheet (see `showFileHistory`).
+    var fileHistory: FileHistoryTarget?
+    /// The file selected in Changes, offered by ⌘K ("Show history of…", "Blame…").
+    var selectedFile: String?
     var accounts: [Account] = AccountStore.shared.all()
     var registry = AgentRegistry()
     var selectedAgentID: String = UserDefaults.standard.string(forKey: "agentID") ?? "claude-code" { didSet { UserDefaults.standard.set(selectedAgentID, forKey: "agentID") } }
@@ -92,7 +96,7 @@ final class AppModel {
             current = GitRepository(url: url)
             history.reset(for: current)
             status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
-            signatures = [:]; lastFetch = nil; loading = true
+            signatures = [:]; lastFetch = nil; loading = true; fileHistory = nil; selectedFile = nil
         }
         if show { openMainWindow?(); closePopover?() }
         await refresh()

@@ -32,7 +32,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 | Auto-fetch | ✓ | ✅ every 5/10/30 min or never | — | — |
 | History graph | ✓ | ✅ lane graph, signatures, agent badges; pages of 400 on scroll with a resumable lane layout; branch / author / path / message-or-hash filters run by `git log` (debounced, superseded queries cancelled) | — | Path filter shows a flat list (no simplified-history graph); remember filters per repo |
 | Commit details | ✓ | ✅ with loading state | — | Side-by-side diff, image diff (P2) |
-| File history / blame | ✓ | 🟡 engine only (`log(path:)`, `blame`) | P1 | Sheet from Changes/History context menus |
+| File history / blame | ✓ | ✅ sheet from Changes/History context menus and ⌘K: history follows renames with per-commit diffs; blame gutter (hash, author, age, colour bands), blame before a change, jump to History; 100k-line cap | — | Blame ignoring whitespace/moves (`-w -M -C`) (P2) |
 | Branches: create/switch/rename/delete | ✓ | ✅ named prompts, double-click to switch, safe delete then confirm force | — | Drag-and-drop merge/rebase (P2) |
 | Remote branches | ✓ | ✅ check out as tracking branch, delete on remote | — | — |
 | Merge / rebase | ✓ | ✅ | — | Merge preview before running (mock exists) (P1) |
@@ -58,7 +58,7 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 ## What to build next (in order)
 
 1. ~~**History paging and filters** (P0)~~: done (`HistoryStore`, `CommitGraph.Layout`, `GitRepository.history`).
-2. **File history and blame sheet** (P1): engine exists.
+2. ~~**File history and blame sheet** (P1)~~: done.
 3. ~~**Push options** (P1)~~: done — push sheet, force-with-lease with loss preview, lease offers after rebase and rejected pushes, pull strategies and per-repo default.
 4. ~~**Stash with message, stash diff, partial stash** (P1).~~ Done.
 5. **Commit composer extras** (P1): templates, co-authors, message history.
