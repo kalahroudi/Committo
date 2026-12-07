@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**69 operations.** In the app: 34 done, 14 partly, 21 not yet. Engine (`CommittoCore`): 37 done, 14 basic, 18 not started. Mock: 34 shown, 8 partly, 27 not yet. *App* = reachable from a screen or ⌘K today.
+**69 operations.** In the app: 38 done, 11 partly, 20 not yet. Engine (`CommittoCore`): 41 done, 11 basic, 17 not started. Mock: 34 shown, 8 partly, 27 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -23,9 +23,9 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Working copy | Create and apply patch | Changes / History | W | reverse patch | `patch_create / patch_apply` | no | partial | partial |
 | Stash | Push, apply, pop, drop | Branches | W / D (drop) | drop kept 30 days | `stash_*` | yes | yes | yes |
 | Stash | Stash to branch, show diff | Branches | W | none needed | `stash_branch / stash_show` | no | yes | yes |
-| Commit | Commit (template, co-authors, signoff, sign, empty) | Changes | W | Undo | `commit` | yes | partial | partial |
-| Commit | Amend (message, add files, keep message) | Changes | D if pushed | Undo | `amend` | yes | partial | partial |
-| Commit | Fixup / squash commit for autosquash | History menu | W | Undo | `commit_fixup` | yes | no | no |
+| Commit | Commit (template, co-authors, signoff, sign, empty) | Changes | W | Undo | `commit` | yes | yes | yes |
+| Commit | Amend (message, add files, keep message) | Changes | D if pushed | Undo | `amend` | yes | yes | yes |
+| Commit | Fixup / squash commit for autosquash | History menu / Changes options | W | Undo | `commit_fixup` | yes | yes | yes |
 | Branches | Create from commit, tag or remote | Branches / History | W | delete | `branch_create` | yes | yes | yes |
 | Branches | Rename | Branches menu | W | rename back | `branch_rename` | no | yes | yes |
 | Branches | Delete local | Branches | D | restore 30 days | `branch_delete` | yes | yes | yes |
@@ -34,7 +34,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Branches | Switch, carrying, stashing or discarding changes | Switch sheet | W / D | snapshot restore | `switch` | yes | yes | yes |
 | Branches | Detached HEAD: save to branch, go back | Banner | W | none needed | `head_save / head_return` | yes | yes | yes |
 | Branches | Orphan branch | Advanced | W | delete | `branch_orphan` | no | no | no |
-| History rewrite | Merge: fast-forward, merge commit, squash | Merge preview | W | Undo | `merge` | yes | partial | partial |
+| History rewrite | Merge: fast-forward, merge commit, squash | Merge preview | W | Undo | `merge` | yes | yes | yes |
 | History rewrite | Continue, skip, abort any operation in progress | Banner | W | n/a | `op_continue / op_skip / op_abort` | yes | yes | yes |
 | History rewrite | Rebase onto a branch (autostash) | Branches | D if pushed | Undo | `rebase` | yes | yes | yes |
 | History rewrite | Interactive rebase: pick, reword, edit, squash, fixup, drop, reorder | Interactive rebase | D | backup restore | `rebase_interactive` | yes | yes | yes |

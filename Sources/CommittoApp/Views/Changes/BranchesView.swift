@@ -146,13 +146,19 @@ struct BranchesView: View {
         // Double-click switches, like every desktop git client.
         .onTapGesture(count: 2) { checkout(b) }
         .contextMenu { menu(b) }
+        // Drag a branch onto the current one to preview merging it.
+        .draggable(b.name)
+        .dropDestination(for: String.self) { names, _ in
+            guard b.isCurrent, let n = names.first, n != b.name, model.branches.contains(where: { $0.name == n }) else { return false }
+            model.showMerge(n); return true
+        }
     }
 
     @ViewBuilder func menu(_ b: Branch) -> some View {
         if !b.isCurrent { Button(b.isRemote ? "Check out as local branch" : "Switch to \(b.name)") { checkout(b) } }
         if !b.isCurrent {
-            Button("Merge into \(model.status.branch)") { model.perform("Merging \(b.name)", key: "merge", success: "Merged \(b.name)") { try await $0.merge(b.name) } }
-            Button("Rebase \(model.status.branch) onto \(b.name)") { model.perform("Rebasing onto \(b.name)", key: "rebase", success: "Rebased onto \(b.name)") { try await $0.rebase(onto: b.name) } }
+            Button("Merge into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(b.name) }
+            Button("Rebase \(model.status.branch) onto \(b.name)…", systemImage: "arrow.triangle.capsulepath") { model.showMerge(b.name, mode: .rebase) }
         }
         if !b.isRemote {
             Divider()

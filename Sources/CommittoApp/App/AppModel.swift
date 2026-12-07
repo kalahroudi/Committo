@@ -64,6 +64,10 @@ final class AppModel {
     var forkSheet: ForkSheetMode?
     /// Built-in 3-way merge editor (`Views/Merge/MergeEditor.swift`).
     var mergeEditor: MergeTarget?
+    /// Merge preview sheet (`Views/Merge/MergeSheet.swift`).
+    var mergeRequest: MergeRequest?
+    /// A commit message prepared by an operation (squash); the commit box takes it once.
+    var preparedMessage: String?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
     var resolvedConflicts: [String] = []
     /// Remotes of the current repository (`AppModel+Branches.swift`).
@@ -78,6 +82,8 @@ final class AppModel {
     var remoteSheet: RemoteSheetRequest?
     /// The detached-HEAD banner's "Save to branch" name prompt (also opened from ⌘K).
     var namingDetached = false
+    /// Fixup / squash target handed from History to the commit composer (`Views/Changes/CommitComposer.swift`).
+    var composerTarget: ComposerTarget?
 
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false
