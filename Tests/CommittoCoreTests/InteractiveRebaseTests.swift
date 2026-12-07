@@ -14,7 +14,7 @@ final class InteractiveRebaseTests: XCTestCase {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("committo-rebase-\(UUID().uuidString)")
         repoDir = root.appendingPathComponent("repo")
         try FileManager.default.createDirectory(at: repoDir, withIntermediateDirectories: true)
-        for (k, v) in env { saved[k] = getenv(k).map { String(cString: $0) }; setenv(k, v, 1) }
+        for (k, v) in env { saved.updateValue(getenv(k).map { String(cString: $0) }, forKey: k); setenv(k, v, 1) }
         try await g(["init", "-q", "-b", "main"])
         try await commit("base.txt", "base\n", "base")
     }

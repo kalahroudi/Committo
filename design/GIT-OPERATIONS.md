@@ -2,17 +2,17 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**69 operations.** Mock: 34 shown, 8 partly, 27 not yet. Engine: 15 done, 20 basic, 34 not started.
+**69 operations.** Mock: 34 shown, 8 partly, 27 not yet. Engine: 26 done, 20 basic, 23 not started.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine |
 |---|---|---|---|---|---|---|---|
 | Repository | Init, with main branch | New repo | W | delete folder | `repo_create` | yes | yes |
 | Repository | Clone: URL or provider picker, shallow, partial, sparse | Clone sheet | W | delete folder | `repo_clone` | partial | partial |
-| Repository | Clone with LFS: detect, install git-lfs, download now, on demand or chosen paths, size shown first | Clone sheet | W | delete folder | `repo_clone` (lfs) | no | no |
-| Repository | Clone with submodules: init and update recursively, parallel, shallow, HTTPS rewrite, retry failed | Clone sheet | W | delete folder | `repo_clone` (submodules) | no | no |
+| Repository | Clone with LFS: detect, install git-lfs, download now, on demand or chosen paths, size shown first | Clone sheet | W | delete folder | `repo_clone` (lfs) | no | partial |
+| Repository | Clone with submodules: init and update recursively, parallel, shallow, HTTPS rewrite, retry failed | Clone sheet | W | delete folder | `repo_clone` (submodules) | no | yes |
 | Repository | Import existing | New repo | W | none needed | `repo_import` | yes | no |
-| Repository | Fork on the provider, clone it, add `upstream` | Clone sheet / PR screen | W | delete fork on provider | `repo_fork` | no | no |
-| Repository | Sync fork with upstream (fast-forward, or rebase/merge with preview) | Branches | W / D | Undo | `fork_sync` | no | no |
+| Repository | Fork on the provider, clone it, add `upstream` | Clone sheet / PR screen | W | delete fork on provider | `repo_fork` | no | yes |
+| Repository | Sync fork with upstream (fast-forward, or rebase/merge with preview) | Branches | W / D | Undo | `fork_sync` | no | yes |
 | Working copy | Stage and unstage file | Changes | W | unstage | `stage / unstage` | yes | yes |
 | Working copy | Stage hunk or single lines | Changes | W | unstage | `stage_lines` | yes | yes |
 | Working copy | Discard changes (file, hunk, all) | Changes | D | snapshot restore | `discard` | partial | yes |
@@ -27,21 +27,21 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Commit | Amend (message, add files, keep message) | Changes | D if pushed | Undo | `amend` | yes | partial |
 | Commit | Fixup / squash commit for autosquash | History menu | W | Undo | `commit_fixup` | yes | no |
 | Branches | Create from commit, tag or remote | Branches / History | W | delete | `branch_create` | yes | yes |
-| Branches | Rename | Branches menu | W | rename back | `branch_rename` | no | no |
+| Branches | Rename | Branches menu | W | rename back | `branch_rename` | no | yes |
 | Branches | Delete local | Branches | D | restore 30 days | `branch_delete` | yes | yes |
-| Branches | Delete remote branch or tag | Branches | D | restore 30 days | `remote_delete` | no | no |
+| Branches | Delete remote branch or tag | Branches | D | restore 30 days | `remote_delete` | no | yes |
 | Branches | Set or unset upstream | Branches menu | W | set again | `branch_upstream` | no | partial |
-| Branches | Switch, carrying, stashing or discarding changes | Reset & force push | W / D | snapshot restore | `switch` | yes | partial |
-| Branches | Detached HEAD: save to branch, go back | Banner | W | none needed | `head_save / head_return` | yes | no |
+| Branches | Switch, carrying, stashing or discarding changes | Reset & force push | W / D | snapshot restore | `switch` | yes | yes |
+| Branches | Detached HEAD: save to branch, go back | Banner | W | none needed | `head_save / head_return` | yes | yes |
 | Branches | Orphan branch | Advanced | W | delete | `branch_orphan` | no | no |
 | History rewrite | Merge: fast-forward, merge commit, squash | Merge preview | W | Undo | `merge` | yes | partial |
-| History rewrite | Continue, skip, abort any operation in progress | Banner | W | n/a | `op_continue / op_skip / op_abort` | yes | partial |
+| History rewrite | Continue, skip, abort any operation in progress | Banner | W | n/a | `op_continue / op_skip / op_abort` | yes | yes |
 | History rewrite | Rebase onto a branch (autostash) | Branches | D if pushed | Undo | `rebase` | yes | partial |
-| History rewrite | Interactive rebase: pick, reword, edit, squash, fixup, drop, reorder | Interactive rebase | D | backup restore | `rebase_interactive` | yes | no |
+| History rewrite | Interactive rebase: pick, reword, edit, squash, fixup, drop, reorder | Interactive rebase | D | backup restore | `rebase_interactive` | yes | yes |
 | History rewrite | Rebase --onto (restack a branch stack) | Branches | D | backup restore | `stack_restack` | yes | no |
 | History rewrite | Cherry-pick: one, range, -x, no-commit, merge parent | Reset & force push | W | Undo | `cherry_pick` | yes | partial |
 | History rewrite | Revert: one, range, merge parent, no-commit | Reset & force push | W | Undo | `revert` | yes | partial |
-| History rewrite | Reset: soft, mixed, hard, keep | Reset & force push | D (hard) | backup restore | `reset` | yes | partial |
+| History rewrite | Reset: soft, mixed, hard, keep | Reset & force push | D (hard) | backup restore | `reset` | yes | yes |
 | History rewrite | Restore a lost commit or branch from the reflog | Time Machine | W | n/a | `reflog_restore` | no | partial |
 | History rewrite | Undo last history change | Toolbar | W | redo | `undo` | yes | yes |
 | History rewrite | Remove a file or secret from all history | Security | D | backup bundle | `history_scrub` | no | no |
@@ -52,7 +52,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Remotes | Push, set upstream, push tags | Toolbar | W | n/a | `push` | yes | partial |
 | Remotes | Push rejected: pull with rebase, or merge | Banner | W | Undo | `push_recover` | yes | no |
 | Remotes | Force push with lease (and force-if-includes) | Reset & force push | D | remote old SHA logged 30 days | `push_force_lease` | yes | yes |
-| Remotes | Plain force push (advanced, blocked on protected) | Reset & force push | D | remote old SHA logged 30 days | `push_force` | yes | no |
+| Remotes | Plain force push (advanced, blocked on protected) | Reset & force push | D | remote old SHA logged 30 days | `push_force` | yes | yes |
 | Inspect | History graph, filter, search | History | R | n/a | `log` | yes | yes |
 | Inspect | Search content (pickaxe -S, -G, grep) | History | R | n/a | `log_search` | no | no |
 | Inspect | Blame and file history | History menu | R | n/a | `blame / file_history` | partial | yes |
@@ -61,7 +61,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Inspect | Bisect, guided, optionally with an agent test | History | W | bisect reset | `bisect_*` | no | no |
 | Inspect | Stats, contributors, describe | Insights | R | n/a | `stats` | yes | yes |
 | Tags | Create: lightweight, annotated, signed | Releases | W | delete | `tag_create` | yes | partial |
-| Tags | Push, delete, move | Releases | D | restore 30 days | `tag_push / tag_delete / tag_move` | yes | no |
+| Tags | Push, delete, move | Releases | D | restore 30 days | `tag_push / tag_delete / tag_move` | yes | partial |
 | Extras | Submodules: add, update, sync, remove | Branches | W | reverse | `submodule_*` | partial | partial |
 | Extras | Initialise submodules in an existing clone; keep them in step on pull and switch | Branches | W | deinit | `submodule_init` | no | no |
 | Extras | Worktrees: add, remove, lock, prune | Branches | W | re-add | `worktree_*` | yes | partial |
@@ -70,7 +70,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Extras | Sparse checkout, partial clone | Clone sheet | W | reset sparse set | `sparse_*` | no | no |
 | Extras | Hooks: view, enable, skip once | Settings | W | revert | `hooks_*` | no | no |
 | Extras | Config: identity, profiles, aliases | Settings | W | revert | `config_*` | partial | no |
-| Extras | Signing: SSH, GPG, 1Password | Settings | W | revert | `signing_*` | yes | no |
+| Extras | Signing: SSH, GPG, 1Password | Settings | W | revert | `signing_*` | yes | partial |
 | Extras | Maintenance: gc, repack, prune, fsck | Repo settings | W | n/a | `maintenance` | no | no |
 | Extras | git-flow | Settings | W | n/a | `flow_*` | partial | no |
 | Extras | Export: ZIP, patch, bundle | History menu | R | n/a | `export` | no | partial |

@@ -8,9 +8,9 @@ import Network
 ///   GET  /v1/workflows?repo=<remote-url>          -> [Workflow]
 ///   POST /v1/runs   {request, ref}                -> streamed text/plain log, last line `::committo-exit::<code>`
 /// The server shallow-clones the remote into a cache dir, checks out `ref`, then runs `act`.
-public final class CIServer: @unchecked Sendable {
+public final class CIServer: Sendable {
     let port: NWEndpoint.Port, token: String, cacheDir: URL
-    var listener: NWListener?
+    private let listener = Locked<NWListener?>(nil)
     let queue = DispatchQueue(label: "committo.ci-server")
 
     public init(port: UInt16 = 7771, token: String, cacheDir: URL = RepoStore.supportDirectory.appendingPathComponent("ci-cache")) {
@@ -23,9 +23,9 @@ public final class CIServer: @unchecked Sendable {
         if advertise { l.service = NWListener.Service(name: Host.current().localizedName ?? "Committo CI", type: "_committo-ci._tcp") }
         l.newConnectionHandler = { [weak self] c in self?.handle(c) }
         l.start(queue: queue)
-        listener = l
+        listener.withLock { $0 = l }
     }
-    public func stop() { listener?.cancel() }
+    public func stop() { listener.value?.cancel() }
 
     func handle(_ c: NWConnection) {
         c.start(queue: queue)
@@ -110,17 +110,17 @@ struct HTTPRequest {
 }
 
 /// Finds CI runners on the local network.
-public final class CIDiscovery: @unchecked Sendable {
+public final class CIDiscovery: Sendable {
     public struct Found: Identifiable, Hashable, Sendable { public var id: String { name }; public let name: String; public let endpoint: NWEndpoint }
-    private var browser: NWBrowser?
+    private let browser = Locked<NWBrowser?>(nil)
     public init() {}
     public func start(_ onChange: @escaping @Sendable ([Found]) -> Void) {
         let b = NWBrowser(for: .bonjour(type: "_committo-ci._tcp", domain: nil), using: .tcp)
         b.browseResultsChangedHandler = { results, _ in
             onChange(results.compactMap { r in if case let .service(name, _, _, _) = r.endpoint { return Found(name: name, endpoint: r.endpoint) }; return nil })
         }
-        b.start(queue: .main); browser = b
+        b.start(queue: .main); browser.withLock { $0 = b }
     }
-    public func stop() { browser?.cancel() }
+    public func stop() { browser.value?.cancel() }
 }
 #endif

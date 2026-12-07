@@ -23,47 +23,54 @@ public enum ShellFailure: Error, LocalizedError, Sendable {
 /// - Termination is SIGTERM, then SIGKILL after `killGrace` if anything is still alive.
 /// - When the direct child exits, any stragglers in its group are killed; nothing a supervised
 ///   command started outlives it. Daemons that call `setsid` leave the group and are not touched.
-public final class ProcessSupervisor: @unchecked Sendable {
+public final class ProcessSupervisor: Sendable {
     public static let shared = ProcessSupervisor()
 
     public enum Reason: Sendable, Equatable { case none, cancelled, timedOut, outputLimit }
     public struct Exit: Sendable { public let status: Int32; public let reason: Reason }
 
     /// Time between SIGTERM and SIGKILL.
-    public var killGrace: TimeInterval = 2
+    public var killGrace: TimeInterval {
+        get { grace.value }
+        set { grace.withLock { $0 = newValue } }
+    }
 
-    private let lock = NSLock()
-    private var runs: [pid_t: Run] = [:]
+    private let grace = Locked<TimeInterval>(2)
+    private let runs = Locked<[pid_t: Run]>([:])
+    private let launched = Locked(0)
     private let spawnLock = NSLock()
 
     private init() { signal(SIGPIPE, SIG_IGN) }
 
     /// Children currently running. Returns to its baseline after every operation (process hygiene tests).
-    public var liveCount: Int { lock.lock(); defer { lock.unlock() }; return runs.count }
+    public var liveCount: Int { runs.withLock { $0.count } }
+    /// Children started since launch. Tests use it to check that batched work stays batched.
+    public var launchedCount: Int { launched.value }
 
     /// Kills every supervised process tree. Called on app quit.
     public func terminateAll() {
-        lock.lock(); let all = Array(runs.values); lock.unlock()
+        let all = runs.withLock { Array($0.values) }
         for r in all { r.kill(.cancelled, grace: killGrace) }
     }
 
     // MARK: Launch (long-lived) and execute (run to completion)
 
     /// A supervised child that outlives the call that started it (an MCP server, for example).
-    public final class Managed: @unchecked Sendable {
+    public final class Managed: Sendable {
         let run: Run
-        private let lock = NSLock()
-        private var stdinFD: Int32?
+        /// The write end of the child's stdin; writes and close hold the lock so a close never races a write.
+        private let stdinFD: Locked<Int32?>
         private let grace: TimeInterval
-        init(run: Run, stdin: Int32?, grace: TimeInterval) { self.run = run; self.stdinFD = stdin; self.grace = grace }
+        init(run: Run, stdin: Int32?, grace: TimeInterval) { self.run = run; self.stdinFD = Locked(stdin); self.grace = grace }
 
         /// Writes to the child's stdin. Throws if stdin is closed or the child is gone.
         public func write(_ data: Data) throws {
-            lock.lock(); defer { lock.unlock() }
-            guard let fd = stdinFD else { throw POSIXError(.EPIPE) }
-            if !ProcessSupervisor.writeAll(fd, data) { throw POSIXError(.EPIPE) }
+            try stdinFD.withLock { fd in
+                guard let fd else { throw POSIXError(.EPIPE) }
+                if !ProcessSupervisor.writeAll(fd, data) { throw POSIXError(.EPIPE) }
+            }
         }
-        public func closeStdin() { lock.lock(); if let fd = stdinFD { close(fd); stdinFD = nil }; lock.unlock() }
+        public func closeStdin() { stdinFD.withLock { fd in if let f = fd { close(f); fd = nil } } }
         /// Kills the whole process tree (SIGTERM, then SIGKILL after the grace period).
         public func terminate() { run.kill(.cancelled, grace: grace) }
         func stop(_ reason: Reason) { run.kill(reason, grace: grace) }
@@ -83,7 +90,7 @@ public final class ProcessSupervisor: @unchecked Sendable {
 
         if let timeout {
             let item = DispatchWorkItem { run.kill(.timedOut, grace: grace) }
-            run.timeoutItem = item
+            run.setTimeout(item)
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: item)
         }
         run.readers.enter()
@@ -105,7 +112,7 @@ public final class ProcessSupervisor: @unchecked Sendable {
             killpg(child.pid, SIGKILL)          // stragglers in the group
             run.markFinished()
             run.readers.wait()
-            run.timeoutItem?.cancel()
+            run.cancelTimeout()
             self.unregister(child.pid)
             let status: Int32 = (st & 0x7f) == 0 ? (st >> 8) & 0xff : 128 + (st & 0x7f)
             onExit(Exit(status: status, reason: run.reason))
@@ -134,8 +141,8 @@ public final class ProcessSupervisor: @unchecked Sendable {
         }
     }
 
-    private func register(_ r: Run) { lock.lock(); runs[r.pid] = r; lock.unlock() }
-    private func unregister(_ pid: pid_t) { lock.lock(); runs[pid] = nil; lock.unlock() }
+    private func register(_ r: Run) { runs.withLock { $0[r.pid] = r }; launched.withLock { $0 += 1 } }
+    private func unregister(_ pid: pid_t) { runs.withLock { $0[pid] = nil } }
 
     // MARK: Spawn
 
@@ -217,51 +224,50 @@ public final class ProcessSupervisor: @unchecked Sendable {
 }
 
 /// State of one supervised process.
-final class Run: @unchecked Sendable {
+final class Run: Sendable {
+    private struct State {
+        var reason = ProcessSupervisor.Reason.none
+        var finished = false
+        var exitedAt: Date?
+        var timeoutItem: DispatchWorkItem?
+    }
     let pid: pid_t
     let readers = DispatchGroup()
-    var timeoutItem: DispatchWorkItem?
-    private let lock = NSLock()
-    private var _reason = ProcessSupervisor.Reason.none
-    private var finished = false
-    private var exitedAt: Date?
+    private let state = Locked(State())
 
     init(pid: pid_t) { self.pid = pid }
 
-    var reason: ProcessSupervisor.Reason { lock.lock(); defer { lock.unlock() }; return _reason }
+    var reason: ProcessSupervisor.Reason { state.withLock { $0.reason } }
 
     /// SIGTERM the group now, SIGKILL after `grace` if the leader is still running. First reason wins.
     func kill(_ r: ProcessSupervisor.Reason, grace: TimeInterval) {
-        lock.lock()
-        if finished || _reason != .none { lock.unlock(); return }
-        _reason = r
-        lock.unlock()
+        let first = state.withLock { s -> Bool in
+            if s.finished || s.reason != .none { return false }
+            s.reason = r; return true
+        }
+        guard first else { return }
         killpg(pid, SIGTERM)
         DispatchQueue.global().asyncAfter(deadline: .now() + grace) { [self] in
-            lock.lock(); let done = finished; lock.unlock()
-            if !done { killpg(pid, SIGKILL) }
+            if !state.withLock({ $0.finished }) { killpg(pid, SIGKILL) }
         }
     }
-    func leaderExited() { lock.lock(); exitedAt = Date(); lock.unlock() }
-    func markFinished() { lock.lock(); finished = true; lock.unlock() }
+    func setTimeout(_ item: DispatchWorkItem) { state.withLock { $0.timeoutItem = item } }
+    func cancelTimeout() { state.withLock { $0.timeoutItem }?.cancel() }
+    func leaderExited() { state.withLock { $0.exitedAt = Date() } }
+    func markFinished() { state.withLock { $0.finished = true } }
     func leaderGone(for seconds: TimeInterval) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard let t = exitedAt else { return false }
-        return Date().timeIntervalSince(t) > seconds
+        state.withLock { s in s.exitedAt.map { Date().timeIntervalSince($0) > seconds } ?? false }
     }
 }
 
 /// Bridges task cancellation to a process that may not have started yet.
-final class CancelHolder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var managed: ProcessSupervisor.Managed?
-    private var cancelled = false
+final class CancelHolder: Sendable {
+    private let state = Locked<(managed: ProcessSupervisor.Managed?, cancelled: Bool)>((nil, false))
     func set(_ m: ProcessSupervisor.Managed) {
-        lock.lock(); managed = m; let c = cancelled; lock.unlock()
+        let c = state.withLock { $0.managed = m; return $0.cancelled }
         if c { m.terminate() }
     }
     func cancel() {
-        lock.lock(); cancelled = true; let m = managed; lock.unlock()
-        m?.terminate()
+        state.withLock { $0.cancelled = true; return $0.managed }?.terminate()
     }
 }

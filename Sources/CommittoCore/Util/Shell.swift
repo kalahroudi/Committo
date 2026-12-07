@@ -17,18 +17,18 @@ public struct ShellError: Error, LocalizedError, Sendable {
 }
 
 /// Collects stdout/stderr up to a combined byte cap; `append` returns false once the cap is exceeded.
-private final class Capture: @unchecked Sendable {
-    private let lock = NSLock()
-    private var out = Data(), err = Data()
+private final class Capture: Sendable {
+    private let buffers = Locked<(out: Data, err: Data)>((Data(), Data()))
     private let limit: Int
     init(limit: Int) { self.limit = limit }
     func append(_ d: Data, stderr: Bool) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        if out.count + err.count + d.count > limit { return false }
-        if stderr { err.append(d) } else { out.append(d) }
-        return true
+        buffers.withLock { b in
+            if b.out.count + b.err.count + d.count > limit { return false }
+            if stderr { b.err.append(d) } else { b.out.append(d) }
+            return true
+        }
     }
-    var strings: (String, String) { lock.lock(); defer { lock.unlock() }; return (String(decoding: out, as: UTF8.self), String(decoding: err, as: UTF8.self)) }
+    var strings: (String, String) { buffers.withLock { (String(decoding: $0.out, as: UTF8.self), String(decoding: $0.err, as: UTF8.self)) } }
 }
 
 public enum Shell {

@@ -19,7 +19,7 @@ final class ForkTests: XCTestCase {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("committo-fork-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // The test process must see the same isolated config for the code under test.
-        for (k, v) in env { saved[k] = getenv(k).map { String(cString: $0) }; setenv(k, v, 1) }
+        for (k, v) in env { saved.updateValue(getenv(k).map { String(cString: $0) }, forKey: k); setenv(k, v, 1) }
         try await sh(root, ["init", "-q", "--bare", "-b", "main", upstreamBare.path])
         try await sh(root, ["clone", "-q", upstreamBare.path, upstreamWork.path])
         try await sh(upstreamWork, ["checkout", "-q", "-b", "main"])
@@ -194,4 +194,16 @@ final class ForkTests: XCTestCase {
     }
 }
 
-actor Counter { var value = 0; func bump() -> Int { value += 1; return value } }
+actor Counter { var value = 0; func bump() -> Int { value += 1; return value } 
+    func testParseSourceAcceptsPathsHTTPSAndSSH() {
+        func p(_ s: String) -> String? { Fork.parseSource(s).map { "\($0.host ?? "-") \($0.path)" } }
+        XCTAssertEqual(p("owner/repo"), "- owner/repo")
+        XCTAssertEqual(p(" https://github.com/owner/repo.git\n"), "github.com owner/repo")
+        XCTAssertEqual(p("https://user@gitlab.example.com:8443/group/sub/repo/"), "gitlab.example.com group/sub/repo")
+        XCTAssertEqual(p("git@github.com:owner/repo.git"), "github.com owner/repo")
+        XCTAssertEqual(p("ssh://git@github.com/owner/repo"), "github.com owner/repo")
+        XCTAssertNil(p("repo"))
+        XCTAssertNil(p("owner/-repo"))
+        XCTAssertNil(p("https://github.com/"))
+    }
+}

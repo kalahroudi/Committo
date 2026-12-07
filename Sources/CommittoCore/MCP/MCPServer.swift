@@ -7,7 +7,7 @@ public struct MCPTool: Sendable {
 
 /// Stdio MCP server exposing Committo to agents (Claude Code, Cursor, Codex, ...).
 /// Tools are repo-scoped via `repo` (path); omitted → most recent repo.
-public final class MCPServer: @unchecked Sendable {
+public final class MCPServer: Sendable {
     public let tools: [MCPTool]
     public init(tools: [MCPTool] = MCPServer.defaultTools()) { self.tools = tools }
 
