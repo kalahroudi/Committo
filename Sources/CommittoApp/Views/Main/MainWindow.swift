@@ -23,6 +23,7 @@ struct MainWindow: View {
         .sheet(item: $model.addProject) { AddProjectSheet(folder: $0.url) }
         .sheet(item: $model.pushRequest) { PushSheet(request: $0) }
         .sheet(item: $model.fileHistory) { FileHistorySheet(target: $0) }
+        .sheet(item: $model.mergeEditor) { MergeEditorSheet(target: $0) }
         .sheet(item: $model.forkSheet) { mode in
             if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
         }
@@ -360,6 +361,12 @@ struct CommandPalette: View {
             let name = (f as NSString).lastPathComponent
             a.insert(.init(title: "Show history of \(name)", symbol: "clock.arrow.circlepath") { $0.showFileHistory(f, afterDismiss: true) }, at: 0)
             a.insert(.init(title: "Blame \(name)", symbol: "text.line.first.and.arrowtriangle.forward") { $0.showFileHistory(f, tab: .blame, afterDismiss: true) }, at: 1)
+        }
+        for (i, f) in model.conflictedPaths.prefix(20).enumerated() {
+            a.insert(.init(title: "Resolve \((f as NSString).lastPathComponent)…", symbol: "arrow.triangle.merge") { $0.openMergeEditor(f, afterDismiss: true) }, at: i)
+        }
+        for f in model.resolvedConflicts.prefix(20) {
+            a.append(.init(title: "Undo resolution of \((f as NSString).lastPathComponent)", symbol: "arrow.uturn.backward", key: "unresolve:\(f)") { $0.undoResolution(f) })
         }
         if let op = model.inProgress {
             a.insert(.init(title: "Continue \(op.title.lowercased())", symbol: "play.fill", key: "op-continue") { $0.continueOperation() }, at: 0)

@@ -66,23 +66,26 @@ struct ChangesView: View {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).frame(width: 16)
                         fileName(f)
                         Spacer()
+                        RowAction(symbol: "arrow.triangle.merge", help: "Resolve in the merge editor", key: "merge-open:\(f.path)") { model.openMergeEditor(f.path) }
                         RowAction(symbol: "arrow.left.circle", help: "Use my version (ours)", key: "resolve:\(f.path)") {
                             model.perform("Using my version of \((f.path as NSString).lastPathComponent)", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .ours) } }
                         RowAction(symbol: "arrow.right.circle", help: "Use their version (theirs)", key: "resolve:\(f.path)") {
                             model.perform("Using their version of \((f.path as NSString).lastPathComponent)", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .theirs) } }
                     }.tag(f.id).contextMenu { conflictMenu(f) }
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { model.openMergeEditor(f.path) })
                 }
             } header: { Text("Conflicts · \(conflicts.count)").foregroundStyle(.orange) }
         }
     }
 
     @ViewBuilder func conflictMenu(_ f: FileChange) -> some View {
+        Button("Resolve…", systemImage: "arrow.triangle.merge") { model.openMergeEditor(f.path) }
+        Divider()
         Button("Use my version", systemImage: "arrow.left.circle") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .ours) } }
         Button("Use their version", systemImage: "arrow.right.circle") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .theirs) } }
         Button("Mark as resolved", systemImage: "checkmark.circle") { model.perform("Marking resolved", key: "resolve:\(f.path)") { try await $0.markResolved(f.path) } }
         Divider()
-        Button("Open in merge tool", systemImage: "arrow.triangle.merge") { model.perform("Opening merge tool", key: "mergetool:\(f.path)") { r in
-            if try await !r.openMergeTool(f.path) { throw EngineError(message: "No merge tool is configured. Set one with git config merge.tool (e.g. opendiff, kaleidoscope).") } } }
+        Button("Open in external merge tool", systemImage: "arrow.up.forward.app") { model.openExternalMergeTool(f.path) }
         Button("Open in editor", systemImage: "square.and.pencil") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
     }
 
@@ -110,6 +113,9 @@ struct ChangesView: View {
                     .contextMenu {
                         Button(staged ? "Unstage" : "Stage") { model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) } }
                         if !staged { Button("Discard changes…", role: .destructive) { confirmDiscard = f } }
+                        if model.resolvedConflicts.contains(f.path) {
+                            Button("Undo resolution", systemImage: "arrow.uturn.backward") { model.undoResolution(f.path) }
+                        }
                         Button("Ignore", systemImage: "eye.slash") { model.perform("Ignoring", key: "ignore:\(f.path)") { try $0.gitignoreAdd(f.path) } }
                         Divider()
                         Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }.disabled(f.kind == .untracked)
@@ -214,7 +220,7 @@ struct RowAction: View {
     }
 }
 
-/// Shown for a conflicted file: what the choices mean, as buttons.
+/// Shown for a conflicted file: open the merge editor, or take a side whole.
 struct ConflictDetail: View {
     @Environment(AppModel.self) var model
     let path: String
@@ -222,16 +228,16 @@ struct ConflictDetail: View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 34, weight: .light)).foregroundStyle(.orange)
             Text((path as NSString).lastPathComponent).font(.headline)
-            Text("Both sides changed this file. Keep one side whole, or fix it by hand and mark it resolved.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            Text("Both sides changed this file. Resolve it hunk by hunk in the merge editor, or keep one side whole.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            ActionButton(title: "Resolve…", symbol: "arrow.triangle.merge", key: "merge-open:\(path)", help: "Open the 3-way merge editor", prominent: true) { model.openMergeEditor(path) }
             HStack(spacing: 10) {
                 ActionButton(title: "Use mine", symbol: "arrow.left.circle", key: "resolve:\(path)") { model.perform("Using my version", key: "resolve:\(path)") { try await $0.resolve(path, using: .ours) } }
                 ActionButton(title: "Use theirs", symbol: "arrow.right.circle", key: "resolve:\(path)") { model.perform("Using their version", key: "resolve:\(path)") { try await $0.resolve(path, using: .theirs) } }
-                ActionButton(title: "Mark resolved", symbol: "checkmark.circle", key: "resolve:\(path)", prominent: true) { model.perform("Marking resolved", key: "resolve:\(path)") { try await $0.markResolved(path) } }
+                ActionButton(title: "Mark resolved", symbol: "checkmark.circle", key: "resolve:\(path)", help: "Stage the file as it is on disk (refused while it has conflict markers)") { model.perform("Marking resolved", key: "resolve:\(path)") { try await $0.markResolved(path) } }
             }
             HStack(spacing: 16) {
                 Button("Open in editor", systemImage: "square.and.pencil") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(path)) } }
-                Button("Open in merge tool", systemImage: "arrow.triangle.merge") { model.perform("Opening merge tool", key: "mergetool:\(path)") { r in
-                    if try await !r.openMergeTool(path) { throw EngineError(message: "No merge tool is configured. Set one with git config merge.tool (e.g. opendiff).") } } }
+                Button("Open in external merge tool", systemImage: "arrow.up.forward.app") { model.openExternalMergeTool(path) }
             }.buttonStyle(.link).font(.callout)
         }.padding(40).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -197,6 +197,9 @@ struct OperationBanner: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            if conflicts > 0, let first = model.conflictedPaths.first {
+                Button("Resolve conflicts", systemImage: "arrow.triangle.merge") { model.openMergeEditor(first) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Open the merge editor")
+            }
             if conflicts > 0 && model.pane != .changes { Button("Show conflicts", systemImage: "exclamationmark.triangle") { model.pane = .changes }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Show conflicts") }
             ActionButton(title: "Abort", symbol: "xmark.circle", key: "op-abort", help: "Put everything back as it was before the \(op.title.lowercased()) started") { model.abortOperation() }
             if op.canSkip { ActionButton(title: "Skip", symbol: "forward", key: "op-skip", help: "Leave out this commit and carry on") { model.skipOperation() } }
