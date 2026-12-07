@@ -4,13 +4,15 @@
 
 ## Where we are today
 
-- 16 tests in `CommittoCore` (git parsing, graph layout, scanner, MCP, SecurityCage install/update/rollback), all passing on Linux. One of them hits the network and is opt-in.
-- The SwiftUI app has **never been compiled or run**: no UI tests, no memory measurements, no sanitizer runs.
-- 29 of the 64 operations in `GIT-OPERATIONS.md` have no engine code, so no tests either.
+- 228 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. One network test is opt-in.
+- `committo-engine` (Rust) has `cargo test`, clippy and fmt in CI.
+- The app is built, bundled and used daily. UI behaviour is checked by hand; there are no automated UI tests yet.
+- Every git operation's status (App / Engine / Mock) is in `GIT-OPERATIONS.md`. `CatalogTests` adds a real-git test per catalog row that had none.
+- Run `Scripts/ci-local.sh` (macOS, Linux via act, engine) before pushing. GitHub CI runs core-linux, app-macos and engine.
 
 ## Known risks in the current code
 
-Found by reading the code. Each becomes a test first, then a fix.
+Found by reading the code. Each became a test first, then a fix; all nine are fixed. New risks go here as they are found.
 
 | Risk | Where | Fix | By |
 |---|---|---|---|
@@ -18,9 +20,9 @@ Found by reading the code. Each becomes a test first, then a fix.
 | Process cancel kills only the direct child; agents and `act` spawn trees | `Shell.stream`, `MCPClient.stop` | One `ProcessSupervisor` owns every child, uses process groups, kills the tree on cancel, timeout and app quit | M1 — **done**: `ProcessSupervisor` (`Shell` and `MCPClient`) |
 | CI log and agent console lines grow forever | `CIModel.log`, `AgentRunModel.lines` | Ring buffer (about 5,000 lines) with a "saved to file" link | M1 — ring buffers **done** (`RingBuffer`: CI 5,000, console 2,000); "saved to file" link still open |
 | Filesystem scan runs on the main actor at launch | `AppModel.bootstrap` → `RepoStore.discover` | Move off the main actor, cancellable, incremental results | M0 — **done** (off-main; not yet incremental) |
-| Graph layout holds per-row lane arrays for every commit | `CommitGraph.layout` | Page by range, cache by commit range, release off-screen rows | M1 |
+| Graph layout holds per-row lane arrays for every commit | `CommitGraph.layout` | Page by range, cache by commit range, release off-screen rows | M1 — **done**: `HistoryStore` pages 400 commits at a time with a resumable `CommitGraph.Layout` (page N equals the whole-range layout, tested) |
 | Lens scan spawns many git processes per refresh | `AgentLens.scan` | Batch with one `for-each-ref`/`log` call; bounded concurrency | M1 — **done**: one `log --boundary` over all tips + one `diff-tree --stdin`; merge-base fallbacks and worktree status capped at 4 in flight; 60 branches in ≤10 git calls (`AgentLensTests`) |
-| Parallel writes to one repo can collide on `index.lock` | all write ops | Per-repo serial queue for write operations | M1 |
+| Parallel writes to one repo can collide on `index.lock` | all write ops | Per-repo serial queue for write operations | M1 — **done**: `OperationCenter` queues writes one at a time and ignores duplicate clicks per operation key |
 | 12 `@unchecked Sendable` escape hatches | `Shell`, `RepoStore`, others | Replace with actors or document and test each | M1 — **done**: all 12 are checked `Sendable`; shared state lives in `Locked<State>` (the one audited Mutex stand-in until macOS 15), hammered under TSan in `LockedTests` |
 | Timers and handlers never torn down | `StatusItemController` | Invalidate in `deinit`; weak-reference tests | M0 — **done**: `tearDown()` on quit plus deinit canaries |
 
@@ -81,8 +83,8 @@ Crash and hang reporting is opt-in and local first (MetricKit diagnostics). Any 
 
 The same items are tracked in the roadmap table in `SPEC.md` §14.
 
-- **M0:** app compiles; sanitizers wired in CI; deinit canaries for controllers; main-thread scan fixed.
-- **M1:** process supervisor, streaming parsers, ring buffers, per-repo write queue; undo-equality property tests for every working-copy and history operation (**done** for commit, amend, reset, cherry-pick, revert, branch delete: `UndoEqualityTests`); every catalog row with an engine has a test, enforced by `CatalogCoverageTests`.
+- **M0 (done):** app compiles; sanitizers wired in CI; deinit canaries for controllers; main-thread scan fixed.
+- **M1 (done):** process supervisor, streaming parsers, ring buffers, per-repo write queue; undo-equality property tests for every working-copy and history operation (**done** for commit, amend, reset, cherry-pick, revert, branch delete: `UndoEqualityTests`); every catalog row with an engine has a test, enforced by `CatalogCoverageTests`.
 - **M2:** merge tool tests, including "result never contains conflict markers" and undo.
 - **M3:** provider contract tests; CI and agent cancellation tests; soak starts running weekly.
 - **M4:** wizard and ruleset tests against a throwaway GitHub repo.

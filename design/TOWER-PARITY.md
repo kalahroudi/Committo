@@ -1,77 +1,119 @@
 # Replacing Tower: parity and gaps
 
-Goal: use Committo as the daily git client instead of Tower. This lists what a Tower user reaches for, where Committo stands, and what is left, in the order it blocks switching.
+Goal: Committo replaces Tower as the daily git client. This page tracks what a Tower user reaches for, what is delivered, and the backlog that closes the rest. The per-operation detail is in [`GIT-OPERATIONS.md`](GIT-OPERATIONS.md) (App / Engine / Mock columns). The milestone plan is in [`SPEC.md` §14](SPEC.md).
 
-**Legend:** ✅ built and tested · 🟡 partial (what's missing is named) · ❌ not built
+**Legend:** ✅ delivered · 🟡 partial (the gap is named) · ❌ not built
 **Priority:** P0 blocks daily use · P1 noticed within a week · P2 nice to have
 
-Last updated with the "daily driver" pass: Rust engine, operation states, conflict resolution, clone/add-project sheets, interactive rebase UI.
+## Delivered so far
+
+M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
+
+- **Daily-driver shell:**
+  - Icon-first toolbar (Fetch / Pull / Push with ahead/behind badges).
+  - Activity bar with progress, elapsed time and Cancel.
+  - Notices instead of alerts.
+  - Operation states on every button.
+  - Searchable repo switcher (⇧⌘O), ⌘1–9 panes, ⌘K palette.
+- **Getting a repo in:**
+  - Clone sheet: shallow, branch, submodules, LFS mode, progress, cancel.
+  - Add Project with the Rust engine: scan, ignore and LFS suggestions, staged first commit with progress.
+  - Fork and sync with upstream.
+- **Everyday work:**
+  - Line and hunk staging, discard with confirmation, commit/amend.
+  - History paging and filters: branch, author, path, message/hash.
+  - File history (follows renames) and blame.
+  - Stash with message or only some files, stash diff, stash to branch.
+- **Sync:**
+  - Push sheet with force-with-lease that shows what the remote loses.
+  - Lease offered after a rebase and on rejected pushes.
+  - Pull strategies with a per-repo default.
+  - Auto-fetch.
+- **Rewriting and recovery:**
+  - Interactive rebase sheet.
+  - Conflict banner with Continue / Skip / Abort; use mine / theirs; mark resolved.
+  - Reset soft / mixed / hard; undo (⌥⌘Z); reflog Time Machine.
 
 ## Where Committo is already ahead
 
-- **Large projects.** `committo-engine` (Rust) scans 150k files in ~0.3 s using ~10 MB, suggests `.gitignore` entries (node_modules, build output, venvs) and Git LFS patterns *before* the first commit, then stages with live "n of total" progress at background CPU/IO priority. Tower shows a frozen window for minutes and can balloon in memory on the same folder.
-- **Bounded memory.** Status keeps at most 5,000 rows (totals stay exact), diffs are capped per file, git output is streamed with caps, logs are ring buffers.
-- **Agents and MCP.** Agent Lens, AI commit messages, PR review, MCP server. Tower has none.
-- **No licence server.** Apache 2.0.
+- **Large projects:**
+  - `committo-engine` (Rust) scans 150k files in ~0.3 s using ~10 MB.
+  - It suggests `.gitignore` and LFS patterns before the first commit.
+  - It stages with live progress at background priority.
+- **Bounded memory:**
+  - Capped status (5,000 rows, exact totals), capped diffs and blame.
+  - Streamed git output, ring-buffer logs.
+  - Paged history with a resumable lane layout.
+- **Safety:** every rewrite saves a backup ref. Force pushes are always leased and show what the remote loses. Destructive actions say what is lost.
+- **Agents and MCP:** Agent Lens, AI commit messages, PR review, MCP server.
+- **No licence server:** Apache 2.0.
 
 ## Parity table
 
-| Area | Tower | Committo | Priority | Gap |
-|---|---|---|---|---|
-| Open / recent repos | ✓ | ✅ searchable switcher (⇧⌘O), popover, ⌘K | — | — |
-| Clone | ✓ | ✅ sheet with folder picker, shallow, branch, submodules, LFS mode, progress, cancel | — | Pick from account repo lists (P1) |
-| Add existing folder / init | ✓ | ✅ Add Project: scan, ignore suggestions, LFS, large-repo settings, staged first commit with progress | — | — |
-| Repository groups / favourites | ✓ | ❌ | P2 | Pin + groups in the switcher (`RepoStore.togglePin` exists) |
-| Multiple windows / tabs | ✓ | ❌ | P2 | One window per repo |
-| Status, stage/unstage files | ✓ | ✅ per-row spinners, stage all with progress | — | Tree view for folders (P1) |
-| Hunk and line staging | ✓ | ✅ | — | — |
-| Discard | ✓ | ✅ with confirmation | — | — |
-| Commit, amend | ✓ | ✅ message kept until git accepts it | — | Commit templates, co-author picker, message history (P1) |
-| Signing (SSH/GPG) | ✓ | 🟡 SSH done | P1 | GPG and 1Password signing |
-| Fetch / pull / push | ✓ | ✅ live state, ahead/behind badges, publish for new branches, plain-language errors; push sheet (⌥-click / chevron / ⌘K “Push to…”): remote, remote branch, upstream, tags, force-with-lease that lists what the remote loses first (never plain `--force`, old tip kept as backup ref); rejected pushes say why (rewritten here → “Push with lease…”, remote ahead → pull buttons); pull chevron: rebase / merge / ff-only and per-repo default (`pull.rebase`) | — | Push several branches at once (P2) |
-| Auto-fetch | ✓ | ✅ every 5/10/30 min or never | — | — |
-| History graph | ✓ | ✅ lane graph, signatures, agent badges; pages of 400 on scroll with a resumable lane layout; branch / author / path / message-or-hash filters run by `git log` (debounced, superseded queries cancelled) | — | Path filter shows a flat list (no simplified-history graph); remember filters per repo |
-| Commit details | ✓ | ✅ with loading state | — | Side-by-side diff, image diff (P2) |
-| File history / blame | ✓ | ✅ sheet from Changes/History context menus and ⌘K: history follows renames with per-commit diffs; blame gutter (hash, author, age, colour bands), blame before a change, jump to History; 100k-line cap | — | Blame ignoring whitespace/moves (`-w -M -C`) (P2) |
-| Branches: create/switch/rename/delete | ✓ | ✅ named prompts, double-click to switch, safe delete then confirm force | — | Drag-and-drop merge/rebase (P2) |
-| Remote branches | ✓ | ✅ check out as tracking branch, delete on remote | — | — |
-| Merge / rebase | ✓ | ✅ | — | Merge preview before running (mock exists) (P1) |
-| Conflict wizard | ✓ | ✅ in-progress banner (Continue/Skip/Abort), use mine/theirs, mark resolved (refuses markers), merge tool | — | Built-in 3-way merge editor (M2) |
-| Interactive rebase | ✓ (drag in history) | ✅ plan sheet: reorder, pick/reword/edit/squash/fixup/drop, autosquash, preview, backup; “Push with lease…” offered when rewritten commits were already pushed (lease on the SHA seen before the rebase) | — | — |
-| Cherry-pick / revert | ✓ | ✅ | — | Multi-commit selection (P2) |
-| Reset | ✓ | ✅ soft/mixed/hard with plain wording | — | — |
-| Undo | ✓ (⌘Z) | ✅ ⌥⌘Z (plain ⌘Z stays text undo) | — | Undo for more than the last history change (P1) |
-| Stash | ✓ | ✅ sheet (message, untracked, keep index, only selected files); list with branch/date/file count; diff incl. untracked; apply/pop/to new branch/drop; conflicts go to Changes | — | Stash individual hunks (P2) |
-| Tags | ✓ | ✅ create (named), push, delete | — | Annotated tag message field (P2) |
-| Reflog | ✓ | ✅ Time Machine | — | — |
-| Submodules | ✓ | 🟡 clone and update in engine | P1 | Submodule list with update/open |
-| Worktrees | ✓ | 🟡 list and open | P2 | Add/remove UI (engine done) |
-| Git LFS | ✓ | 🟡 clone modes, track at setup | P1 | Lock/unlock, size prompt after fetch |
-| Git-flow | ✓ | ❌ | P2 | Branch naming presets |
-| Pull requests | ✓ | 🟡 GitHub/GitLab list and review | P1 | Create PR from branch, merge, Bitbucket |
-| External diff/merge tools | ✓ | 🟡 `merge.tool` for conflicts | P2 | Diff tool setting, open any file in it |
-| Command palette | Quick Actions | ✅ ⌘K, arrow keys, running state | — | — |
-| Keyboard navigation | ✓ | ✅ ⌘1–9 panes, ⇧⌘F/L/P, ⌥⇧⌘P push options, ⌘R, ⌘O | — | Shortcut list in Help (P2) |
-| Patches | ✓ | 🟡 copy commit as patch | P2 | Apply patch file |
-| Git config / identities | ✓ | 🟡 signing tab | P1 | Per-repo identity profiles |
+| Area | Committo | Gap left | Priority |
+|---|---|---|---|
+| Open / recent repos | ✅ switcher, popover, ⌘K | Groups and pinning (`RepoStore.togglePin` exists) | P2 |
+| Multiple windows / tabs | ❌ | One window per repo | P2 |
+| Clone | ✅ | Pick from account repo lists; LFS size prompt and git-lfs install offer | P1 |
+| Add existing folder / init | ✅ | — | — |
+| Status, stage, discard | ✅ incl. line/hunk staging | Folder tree view | P1 |
+| Commit, amend | ✅ | Templates, co-author picker, message history, signoff | P1 |
+| Signing | 🟡 SSH | GPG and 1Password | P1 |
+| Fetch / pull / push | ✅ incl. lease, pull strategies | Push several branches at once | P2 |
+| History graph | ✅ paging and filters | Content search (pickaxe/grep); remember filters per repo | P1 |
+| Commit details / diff | ✅ | Side-by-side and image diff; compare two branches | P1 |
+| File history / blame | ✅ | Blame ignoring whitespace/moves (`-w -M -C`) | P2 |
+| Branches | ✅ create/switch/rename/delete, remote tracking | Switch with carry/stash/discard choice; detached-HEAD banner; drag-and-drop merge/rebase | P1 / P2 |
+| Merge / rebase | ✅ | **Merge preview before running** (`merge-tree`) | P1 |
+| Conflict resolution | 🟡 banner, mine/theirs, mark resolved, external tool | **Built-in 3-way merge editor (M2, in progress)** | P0 |
+| Interactive rebase | ✅ | Fixup/squash commit from History; rebase `--onto` | P2 |
+| Cherry-pick / revert | 🟡 single commit | Multi-commit selection, `-x`, merge parent | P1 |
+| Reset / undo / reflog | ✅ | Undo beyond the last history change | P1 |
+| Stash | ✅ | Stash individual hunks | P2 |
+| Tags | 🟡 create, push, delete | Annotated message field, move tag | P1 |
+| Remotes | 🟡 add upstream | Add / rename / remove / change URL | P1 |
+| Submodules | 🟡 at clone time | Submodule list with update / open / sync | P1 |
+| Worktrees | 🟡 list, open, agent dispatch | Add / remove / prune UI | P2 |
+| Git LFS | 🟡 clone modes, track at setup | Track/untrack, lock/unlock, fetch missing | P1 |
+| Pull requests | 🟡 GitHub/GitLab list and review | Create PR from branch, merge, Bitbucket (M3) | P1 |
+| Working-copy extras | ❌ | Clean untracked (dry run), rename/move/delete, restore file from commit | P1 |
+| External diff/merge tools | 🟡 merge tool for conflicts | Diff-tool setting, open any file in it | P2 |
+| Identities / config | 🟡 signing tab | Per-repo identity profiles, hooks view | P1 |
+| Git-flow | ❌ | Branch naming presets | P2 |
+| Patches | 🟡 copy commit as patch | Apply a patch file | P2 |
+| Bisect | ❌ | Guided bisect | P2 |
+| Shortcuts help | 🟡 | Shortcut list in Help | P2 |
 
-## What to build next (in order)
+## Backlog to close the gap (in order)
 
-1. ~~**History paging and filters** (P0)~~: done (`HistoryStore`, `CommitGraph.Layout`, `GitRepository.history`).
-2. ~~**File history and blame sheet** (P1)~~: done.
-3. ~~**Push options** (P1)~~: done — push sheet, force-with-lease with loss preview, lease offers after rebase and rejected pushes, pull strategies and per-repo default.
-4. ~~**Stash with message, stash diff, partial stash** (P1).~~ Done.
-5. **Built-in merge tool (M2, next)**: 3-way compare of base / mine / theirs per conflict, pick or combine hunks, edit the result, AI suggestion; replaces the external merge tool (`SPEC.md` §5).
-6. **Merge preview** (P1): mock 3b exists; runs `merge-tree` without touching the work tree (shares the M2 diff engine).
-7. **Commit composer extras** (P1): templates, co-authors, message history.
-8. **Repo groups and pinning** (P2), multiple windows (P2), then M3–M6 as in `SPEC.md` §14.
+1. **M2 built-in 3-way merge editor** (P0, in progress): base / mine / theirs, per-hunk choices, edit the result, AI suggestion, undo. This is the last P0.
+2. **Merge preview** (P1): `merge-tree` result and how commits land, before running merge/squash/rebase. Shares the M2 diff engine.
+3. **Commit composer** (P1): templates, co-authors, message history, signoff.
+4. **Branch and remote management** (P1):
+   - Switch with a carry/stash/discard choice (the engine is done in `ResetFlow`).
+   - Detached-HEAD banner.
+   - Remotes add / rename / remove / URL.
+   - Annotated tags, moving a tag.
+5. **Working-copy extras** (P1): clean with dry run, rename/move/delete, restore a file from a commit, multi-commit cherry-pick/revert.
+6. **Submodules and LFS screens** (P1): submodule list (update / open / sync); LFS track, locks, fetch missing; size prompt at clone.
+7. **Diff upgrades** (P1): side-by-side and image diff, compare branches, content search in History.
+8. **GPG / 1Password signing and identity profiles** (P1).
+9. **P2 polish:**
+   - Repo groups and pinning, multiple windows.
+   - Worktree add/remove.
+   - Git-flow presets, bisect, external diff tool, patch apply.
+   - Shortcut help.
+
+After the P1 items, Tower parity is done. Product milestones M3–M6 (PRs and CI, repo wizard, action registry and MCP tiers, updates and beta) continue as in `SPEC.md` §14.
 
 ## UX rules every new screen follows
 
-- Every button that starts work is an `ActionButton` / `RowAction` keyed to its operation: spinner while it runs, second click ignored, disabled when it can't run, tooltip says why.
-- Writes to a repository queue one at a time (`OperationCenter`), so clicks never race on `index.lock`.
-- Anything that can take more than a moment shows in the activity bar with progress, elapsed time after 2 s, and Cancel when cancellable.
-- Failures are non-blocking notices: plain title, next step, raw git output behind "Details". No modal alerts for errors.
-- Destructive actions confirm and say what is lost and how to get it back. Names are asked for, never invented.
-- Panes show a loading state until their data is in; "empty" is only shown when it is true.
-- Hit targets are at least 24 pt (rows 26–34 pt); whole rows and tiles are clickable, not just the glyph.
+- **Buttons:**
+  - Every button that starts work is an `ActionButton` / `RowAction` keyed to its operation: spinner while it runs, second click ignored, disabled when it can't run, tooltip says why.
+  - Icon-first: SF Symbols with tooltips, text only where the words carry meaning (Commit, Apply, Continue). Menus and context menus carry icons too.
+- **Repository writes:** they queue one at a time (`OperationCenter`), so clicks never race on `index.lock`.
+- **Long work:** anything that can take more than a moment shows in the activity bar with progress, elapsed time after 2 s, and Cancel when cancellable.
+- **Failures:** non-blocking notices with a plain title, the next step, and raw git output behind "Details". No modal alerts for errors.
+- **Destructive actions:** confirm, and say what is lost and how to get it back. Names are asked for, never invented.
+- **Loading:** panes show a loading state until their data is in; "empty" is only shown when it is true.
+- **Hit targets:** at least 24 pt (rows 26–34 pt); whole rows and tiles are clickable, not just the glyph.
