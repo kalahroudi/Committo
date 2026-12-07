@@ -66,6 +66,8 @@ final class AppModel {
     var mergeEditor: MergeTarget?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
     var resolvedConflicts: [String] = []
+    /// Fixup / squash target handed from History to the commit composer (`Views/Changes/CommitComposer.swift`).
+    var composerTarget: ComposerTarget?
 
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false

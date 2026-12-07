@@ -157,6 +157,12 @@ struct HistoryView: View {
         }
     }
 
+    /// Hands a fixup / squash target to the commit composer under Changes.
+    func composeFor(_ c: Commit, squash: Bool) {
+        model.composerTarget = ComposerTarget(squash: squash, hash: c.hash, subject: c.subject)
+        model.pane = .changes
+    }
+
     @ViewBuilder func menu(_ c: Commit) -> some View {
         Button("Copy hash", systemImage: "number") { model.copyToPasteboard(c.hash) }
         Button("Copy message", systemImage: "text.quote") { model.copyToPasteboard(c.subject) }
@@ -166,6 +172,15 @@ struct HistoryView: View {
         Divider()
         Button("Cherry-pick onto \(model.status.branch)") { model.perform("Cherry-picking \(c.shortHash)", key: "cherry-pick", success: "Cherry-picked \(c.shortHash)") { try await $0.cherryPick(c.hash) } }
         Button("Revert", systemImage: "arrow.uturn.left") { model.perform("Reverting \(c.shortHash)", key: "revert", success: "Reverted \(c.shortHash)") { try await $0.revert(c.hash) } }
+        Menu("Fixup / squash", systemImage: "wrench.adjustable") {
+            Button("Fixup commit with staged changes", systemImage: "wrench.adjustable") {
+                model.perform("Fixup commit for \(c.shortHash)", key: "commit", success: "Fixup commit created for \(c.shortHash)") {
+                    try await $0.commit("", options: CommitOptions(target: .fixup(c.hash)))
+                }
+            }.disabled(model.status.stagedTotal == 0 || model.status.hasConflicts)
+            Button("Fixup in the commit composer…", systemImage: "square.and.pencil") { composeFor(c, squash: false) }
+            Button("Squash commit in the commit composer…", systemImage: "square.stack") { composeFor(c, squash: true) }
+        }.help(model.status.stagedTotal == 0 ? "Stage the changes that belong in this commit first" : "Make a commit that rebase --autosquash folds into this one")
         Button("Interactive rebase from here…", systemImage: "list.number") { rebaseBase = c }.disabled(model.inProgress != nil || !model.status.isClean)
         Button("Copy as patch", systemImage: "doc.plaintext") { model.perform("Exporting patch", key: "patch:\(c.hash)", success: "Patch copied") { r in let p = try await r.exportPatch(c.hash); await MainActor.run { model.copyToPasteboard(p) } } }
         Divider()

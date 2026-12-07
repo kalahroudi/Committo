@@ -6,9 +6,6 @@ struct ChangesView: View {
     @State private var selected: FileChange?
     @State private var diff: FileDiff?
     @State private var loadingDiff = false
-    @State private var message = ""
-    @State private var amend = false
-    @State private var generating = false
     @State private var confirmDiscard: FileChange?
 
     var body: some View {
@@ -25,7 +22,7 @@ struct ChangesView: View {
                         }.listStyle(.inset)
                     }
                 }.frame(maxHeight: .infinity)
-                commitBox
+                CommitComposerView()
             }.frame(minWidth: 300, idealWidth: 340, maxWidth: 460)
             Group {
                 if loadingDiff && diff == nil { LoadingState(title: "Loading diff…") }
@@ -135,58 +132,6 @@ struct ChangesView: View {
                         if staged { model.perform("Unstaging all", key: key) { try await $0.unstage(["."]) } } else { model.stageAllWithProgress() }
                     }.buttonStyle(.link).font(.caption).disabled(model.ops.isRunning(key)) }
             }
-        }
-    }
-
-    var canCommit: Bool {
-        !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (model.status.stagedTotal > 0 || amend) && !model.status.hasConflicts
-    }
-
-    var commitBox: some View {
-        VStack(spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                TextEditor(text: $message).font(.system(size: 13)).frame(height: 84).scrollContentBackground(.hidden)
-                    .padding(6).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(alignment: .topLeading) {
-                        if message.isEmpty { Text(amend ? "New message for the last commit" : "Commit message").foregroundStyle(.tertiary).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false) }
-                    }
-                Button { generate() } label: {
-                    Group { if generating { ProgressView().controlSize(.small) } else { Image(systemName: "sparkles") } }.frame(width: 24, height: 24).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).padding(6).help(generating ? "Writing a message…" : "Write commit message with \(model.agent?.displayName ?? "an agent")")
-                .disabled(generating || model.status.stagedTotal == 0 || model.agent == nil)
-            }
-            HStack {
-                Toggle("Amend", isOn: $amend).toggleStyle(.checkbox).font(.caption).help("Replace the last commit with this one")
-                Spacer()
-                if model.status.hasConflicts { Text("Resolve conflicts first").font(.caption).foregroundStyle(.orange) }
-                else if model.status.stagedTotal == 0 && !amend && !model.status.isClean { Text("Stage changes to commit").font(.caption).foregroundStyle(.secondary) }
-                ActionButton(title: amend ? "Amend" : "Commit\(model.status.stagedTotal > 0 ? " \(model.status.stagedTotal.formatted())" : "")",
-                             symbol: "checkmark.circle.fill", key: "commit", help: "Commit staged changes (⌘↩)", prominent: true, enabled: canCommit) { commit() }
-                    .keyboardShortcut(.return, modifiers: .command)
-            }
-        }.padding(10).background(.bar)
-    }
-
-    /// The message is cleared only after git accepts the commit, so a failed commit (hook, signing) loses nothing.
-    func commit() {
-        guard canCommit else { return }
-        let m = message, a = amend
-        model.perform(a ? "Amending" : "Committing", key: "commit", success: a ? "Commit amended" : "Committed",
-                      onSuccess: { message = ""; amend = false }) { try await $0.commit(m, amend: a) }
-    }
-
-    func generate() {
-        guard let agent = model.agent, let repo = model.current else { return }
-        generating = true
-        Task {
-            defer { generating = false }
-            do {
-                let d = try await Shell.check("git", ["diff", "--cached"], cwd: repo.url, maxOutput: 4 << 20)
-                let prompt = "Write a concise Conventional Commits message (subject ≤72 chars, optional short body) for this staged diff. Output only the message, no code fences.\n\n\(d.prefix(30_000))"
-                let r = try await agent.complete(AgentTask(prompt: prompt, workingDirectory: repo.url, maxTurns: 1))
-                message = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            } catch { model.report(error) }
         }
     }
 
