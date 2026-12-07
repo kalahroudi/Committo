@@ -42,17 +42,18 @@ Ground rules
 - Shell out to the system `git`; do not reimplement git.
 - Work in small PRs against `main`. `main` is protected: open a PR, wait for CI (core-linux, app-macos), sign commits.
 
-Current state: CommittoCore, the CLI and the MCP server are compiled and tested (16 tests, incl. a live SecurityCage install/update/rollback). The SwiftUI app, the
-menu-bar item, the LAN CI server and the icon script were written but never compiled; start with milestone M0
-(SPEC section 14): build on a Mac, fix compile errors, launch the app, verify the popover and main window.
+Current state: M0, M1 and M1.5 (daily driver to replace Tower) are done: the app builds, launches and is used daily;
+Core has 228 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
+(`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Next is M2: the built-in
+3-way merge tool (SPEC section 5). Run Scripts/ci-local.sh before pushing.
 
-Then proceed M1 to M6 in order. After each milestone update the status table in README.md and add tests for any
+Then proceed M2 to M6 in order. After each milestone update the status table in README.md and add tests for any
 logic that does not need a UI. Ask before changing anything under design/SPEC.md sections 1 and 11.
 ```
 
 ## Screenshots
 
-These are mockups of the intended UI (see [design/mockup](design/mockup/index.html)); the app is not shipped yet.
+These are mockups of the intended UI (see [design/mockup](design/mockup/index.html)). The app builds and runs from source; there is no signed release yet (M6).
 
 <table>
   <tr>
@@ -119,7 +120,7 @@ A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, b
 ```sh
 (cd engine && cargo build --release)   # optional Rust engine for large projects; the app finds it in engine/target in dev
 swift build            # core + CLI on Linux or macOS; app target on macOS only
-swift test             # 16 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
+swift test             # 228 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
 Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the icon)
 ```
 
@@ -129,16 +130,23 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 
 | Area | State |
 |---|---|
-| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS: 230+ tests |
+| Milestones | **M0, M1, M1.5 done.** Next: M2 built-in 3-way merge tool, then M3–M6 ([SPEC §14](design/SPEC.md)) |
+| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 228 tests |
 | SecurityCage installer (pin, verify, self-test, update, rollback), scan, MCP tools | **Compiled and tested live** against github.com/kalahroudi/securitycage; UI is mock only |
-| SwiftUI app, status item, icon script, `CIServer` (Network.framework) | **Compiles and launches on macOS (M0 build fixes done).** Layout and behaviour not yet verified; `CIServer` untested |
+| SwiftUI app, status item, icon script | **Builds, launches and is used daily on macOS** (`Scripts/bundle.sh` → `dist/Committo.app`) |
+| `CIServer` (Network.framework) | Compiles; untested |
 | Tailscale CI runners | Mock and spec only; not tested against a real tailnet |
 | Bitbucket / Azure DevOps / Gitea | Auth + clone only; PR API not implemented |
-| Daily-driver UI: operation states and queue, activity bar with progress/cancel, notices, repo switcher, ⌘1–9 / ⌘K navigation, clone and Add Project sheets, conflict resolution banner, interactive rebase sheet, named branch/tag prompts, reset modes | **Built and compiled**; verified by hand on macOS (toolbar state, activity bar). See [design/TOWER-PARITY.md](design/TOWER-PARITY.md) for what is left |
+| Daily-driver UI: operation states and queue, activity bar with progress/cancel, notices, repo switcher, ⌘1–9 / ⌘K navigation, clone and Add Project sheets, conflict resolution banner, interactive rebase sheet, named branch/tag prompts, reset modes, icon-first toolbar | **Built**; verified by hand on macOS. See [design/TOWER-PARITY.md](design/TOWER-PARITY.md) for what is left |
 | `committo-engine` (Rust): large-project scan and staging with progress | **Built and tested** (cargo test + Swift tests); bundled universal by `Scripts/bundle.sh`; app falls back to plain git without it |
+| History: paging (400 per page, resumable lane layout) and branch / author / path / message filters run by `git log` | **Built and tested** |
+| File history (follows renames) and blame sheet, from Changes, History and ⌘K | **Built and tested**; checked on a 50k-line file |
+| Push sheet: remote, branch, upstream, tags, force-with-lease with “what the remote loses” preview; pull strategies and per-repo default | **Built and tested** against local bare remotes |
+| Stash sheet (message, untracked, keep index, only some files), stash diff, apply / pop / to new branch / drop | **Built and tested** |
 | Fork and sync with upstream | **Built and tested**: Fork sheet (fork → clone → add upstream), Add upstream, Sync with upstream (preview, fast-forward / rebase / merge / reset, backup ref, leased push); verified by hand against local repos |
 | M1 quality: batched Agent Lens scan, checked `Sendable` everywhere in Core, undo-equality property tests, catalog coverage check | **Done**; `CatalogCoverageTests` prints the catalog rows still not built |
-| Git-flow, GPG UI, submodule UI, branch comparison, stash diff | Engine has some (submodules, patch export, worktrees); UI not built |
+| Built-in 3-way merge editor (M2) | Not started: conflicts resolve with mine/theirs, mark resolved, or an external merge tool |
+| Git-flow, GPG UI, submodule UI, branch comparison | Engine has some (submodules, patch export, worktrees); UI not built |
 | Advanced workflows: stacked branches, automatic branch cleanup, PR-based merge detection, self-hosted provider presets | Not started |
 | Agent CLI flags (Codex, Gemini, Aider, Command Code, dsh) | Defaults are best guesses — verify with each tool's `--help` |
 | LAN CI runner | HTTP + token only (no TLS); remote runs need the work pushed to `origin` |
@@ -146,8 +154,8 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 ## Git feature coverage
 
 Done/partial: clone & accounts (clone options: branch, depth, sparse, LFS modes, submodules with per-item results), status w/ diffs, hunk and line-level staging, SSH commit signing with verified badges, commit/amend, AI commit messages, discard, ignore, stash, branches/tags/remotes, merge/rebase/cherry-pick/revert, force-with-lease, history search, undo, reflog, worktrees, submodules (engine), dark mode, command-line tool, PRs (GitHub/GitLab).
-Also done: conflict resolution (ours/theirs/mark resolved/merge tool, Continue/Skip/Abort), interactive rebase UI, large-project setup with the Rust engine.
-Missing: reset & force-push screen (engine done), git-flow, LFS size prompt and install offer, profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
+Also done: conflict resolution (ours/theirs/mark resolved/merge tool, Continue/Skip/Abort), interactive rebase UI, large-project setup with the Rust engine, history paging and filters, file history and blame, push options and force-with-lease UI, stash with message / partial stash / stash diff, fork and sync UI.
+Missing: built-in 3-way merge editor (M2), git-flow, LFS size prompt and install offer, profiles, external diff, GPG and 1Password signing (SSH signing is done),  groups/tags for repos, multiple windows, git-svn.
 
 ## Share the mockup (GitHub Pages)
 

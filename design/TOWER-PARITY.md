@@ -61,10 +61,10 @@ Last updated with the "daily driver" pass: Rust engine, operation states, confli
 2. ~~**File history and blame sheet** (P1)~~: done.
 3. ~~**Push options** (P1)~~: done — push sheet, force-with-lease with loss preview, lease offers after rebase and rejected pushes, pull strategies and per-repo default.
 4. ~~**Stash with message, stash diff, partial stash** (P1).~~ Done.
-5. **Commit composer extras** (P1): templates, co-authors, message history.
-6. **Merge preview** (P1): mock 3b exists; runs `merge-tree` without touching the work tree.
-7. **Repo groups and pinning** (P2), multiple windows (P2).
-8. M2 3-way merge editor, then M3–M6 as in `SPEC.md` §14.
+5. **Built-in merge tool (M2, next)**: 3-way compare of base / mine / theirs per conflict, pick or combine hunks, edit the result, AI suggestion; replaces the external merge tool (`SPEC.md` §5).
+6. **Merge preview** (P1): mock 3b exists; runs `merge-tree` without touching the work tree (shares the M2 diff engine).
+7. **Commit composer extras** (P1): templates, co-authors, message history.
+8. **Repo groups and pinning** (P2), multiple windows (P2), then M3–M6 as in `SPEC.md` §14.
 
 ## UX rules every new screen follows
 
