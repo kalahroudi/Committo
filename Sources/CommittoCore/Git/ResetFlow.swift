@@ -205,24 +205,10 @@ extension GitRepository {
     public var isDetached: Bool { get async { await currentBranchName() == nil } }
 
     /// Switches branches with uncommitted changes handled as chosen. `stash` includes untracked files and names the stash.
-    /// Returns the snapshot when changes could be lost (`discard`).
+    /// Returns the snapshot when changes could be lost (`discard`). Same as `switchTo(.branch(name), policy:)`.
     @discardableResult
     public func switchBranch(_ name: String, policy: SwitchPolicy) async throws -> OperationSnapshot? {
-        switch policy {
-        case .carry:
-            do { try await git(["switch", name]) } catch let e as ShellError where e.result.stderr.contains("would be overwritten") || e.result.stderr.contains("local changes") {
-                throw ResetFlowError.needsDecision
-            }
-            return nil
-        case .stash:
-            let from = await currentBranchName() ?? "detached"
-            if !(try await git(["status", "--porcelain"])).isEmpty { try await git(["stash", "push", "-u", "-m", "Committo: before switching from \(from) to \(name)"]) }
-            try await git(["switch", name]); return nil
-        case .discard:
-            let snap = try await takeSnapshot(label: "\(await currentBranchName() ?? "detached")-switch")
-            do { try await git(["switch", "--discard-changes", name]) } catch { await discardSnapshot(snap); throw error }
-            return snap
-        }
+        try await switchTo(.branch(name), policy: policy)
     }
 
     /// Detached HEAD → a real branch at the current commit.

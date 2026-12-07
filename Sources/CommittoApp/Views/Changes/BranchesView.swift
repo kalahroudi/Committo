@@ -118,11 +118,13 @@ struct BranchesView: View {
                     HStack { Image(systemName: "tag").foregroundStyle(.orange); Text(t.name); Spacer(); Text(t.date.relative).font(.caption).foregroundStyle(.secondary) }
                         .contextMenu {
                             Button("Push tag", systemImage: "arrow.up.to.line") { model.perform("Pushing tag \(t.name)", key: "tag:\(t.name)", success: "Pushed \(t.name)") { try await $0.pushTag(t.name) } }
+                            Button("Move…", systemImage: "arrow.right.to.line") { model.tagSheet = TagSheetRequest(mode: .move(t)) }
                             Button("Copy name", systemImage: "doc.on.doc") { model.copyToPasteboard(t.name) }
                             Divider(); Button("Delete…", role: .destructive) { confirm = .deleteTag(t) }
                         }
                 }
-            } header: { HStack { Text("Tags"); Spacer(); Button("New tag…", systemImage: "tag") { prompt = .newTag }.buttonStyle(.borderless).labelStyle(.iconOnly).help("New tag…") } }
+            } header: { HStack { Text("Tags"); Spacer(); Button("New tag…", systemImage: "tag") { model.tagSheet = TagSheetRequest(mode: .create) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("New tag…") } }
+            RemotesSection()
         }
     }
 
@@ -132,7 +134,7 @@ struct BranchesView: View {
             VStack(alignment: .leading, spacing: 1) { Text(b.name).fontWeight(b.isCurrent ? .semibold : .regular)
                 Text("\(b.subject) · \(b.lastCommit.relative)").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Spacer()
-            if model.ops.isRunning(prefix: "checkout:\(b.id)") || model.ops.isRunning("delete:\(b.id)") || model.ops.isRunning("rename:\(b.id)") { ProgressView().controlSize(.mini) }
+            if model.ops.isRunning(AppModel.switchKey(switchTarget(b))) || model.ops.isRunning("delete:\(b.id)") || model.ops.isRunning("rename:\(b.id)") { ProgressView().controlSize(.mini) }
             SyncBadge(ahead: b.ahead, behind: b.behind)
             if !b.isCurrent {
                 Menu { menu(b) } label: { Image(systemName: "ellipsis.circle").frame(width: 26, height: 26).contentShape(Rectangle()) }
@@ -144,13 +146,19 @@ struct BranchesView: View {
         // Double-click switches, like every desktop git client.
         .onTapGesture(count: 2) { checkout(b) }
         .contextMenu { menu(b) }
+        // Drag a branch onto the current one to preview merging it.
+        .draggable(b.name)
+        .dropDestination(for: String.self) { names, _ in
+            guard b.isCurrent, let n = names.first, n != b.name, model.branches.contains(where: { $0.name == n }) else { return false }
+            model.showMerge(n); return true
+        }
     }
 
     @ViewBuilder func menu(_ b: Branch) -> some View {
         if !b.isCurrent { Button(b.isRemote ? "Check out as local branch" : "Switch to \(b.name)") { checkout(b) } }
         if !b.isCurrent {
-            Button("Merge into \(model.status.branch)") { model.perform("Merging \(b.name)", key: "merge", success: "Merged \(b.name)") { try await $0.merge(b.name) } }
-            Button("Rebase \(model.status.branch) onto \(b.name)") { model.perform("Rebasing onto \(b.name)", key: "rebase", success: "Rebased onto \(b.name)") { try await $0.rebase(onto: b.name) } }
+            Button("Merge into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(b.name) }
+            Button("Rebase \(model.status.branch) onto \(b.name)…", systemImage: "arrow.triangle.capsulepath") { model.showMerge(b.name, mode: .rebase) }
         }
         if !b.isRemote {
             Divider()
@@ -163,12 +171,12 @@ struct BranchesView: View {
         }
     }
 
+    /// Double-click, context menu and remote checkout all go through the switch flow (sheet when there are changes).
     func checkout(_ b: Branch) {
         guard !b.isCurrent else { return }
-        model.perform("Switching to \(b.name)", key: "checkout:\(b.id)", success: "On \(b.isRemote ? String(b.name.split(separator: "/", maxSplits: 1).last ?? "") : b.name)") { r in
-            if b.isRemote { try await r.checkoutTracking(b.name) } else { try await r.checkout(b.name) }
-        }
+        model.requestSwitch(switchTarget(b))
     }
+    func switchTarget(_ b: Branch) -> SwitchTarget { b.isRemote ? .remoteBranch(b.name) : .branch(b.name) }
 }
 
 struct ReflogView: View {

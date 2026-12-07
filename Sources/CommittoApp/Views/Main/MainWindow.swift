@@ -11,6 +11,7 @@ struct MainWindow: View {
         } detail: {
             VStack(spacing: 0) {
                 if let op = model.inProgress { OperationBanner(op: op) }
+                if let d = model.detached, model.inProgress == nil { DetachedHeadBanner(head: d) }
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 ActivityBar()
             }
@@ -28,6 +29,10 @@ struct MainWindow: View {
         .sheet(item: $model.fileAction) { FileActionSheet(target: $0) }
         .sheet(item: $model.restoreFile) { RestoreFileSheet(target: $0) }
         .sheet(item: $model.multiPick) { MultiPickSheet(request: $0) }
+        .sheet(item: $model.mergeRequest) { MergeSheet(request: $0) }
+        .sheet(item: $model.switchRequest) { SwitchSheet(request: $0) }
+        .sheet(item: $model.tagSheet) { TagSheet(request: $0) }
+        .sheet(item: $model.remoteSheet) { RemoteSheet(request: $0) }
         .sheet(item: $model.forkSheet) { mode in
             if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
         }
@@ -341,6 +346,8 @@ struct CommandPalette: View {
             .init(title: "Push to…", symbol: "arrow.up.forward.square", hint: "⌥⇧⌘P", key: "push") { $0.showPushOptions() },
             .init(title: "Push with lease…", symbol: "exclamationmark.arrow.triangle.2.circlepath", key: "push") { $0.showPushOptions(lease: true) },
             .init(title: "Undo last action", symbol: "arrow.uturn.backward", hint: "⌥⌘Z", key: "undo") { $0.undo() },
+            .init(title: "Merge…", symbol: "arrow.triangle.merge", key: "merge") { $0.showMerge(afterDismiss: true) },
+            .init(title: "Rebase onto…", symbol: "arrow.triangle.capsulepath", key: "merge") { $0.showMerge(mode: .rebase, afterDismiss: true) },
             .init(title: "Stage all changes", symbol: "plus.circle", key: "stage-all") { $0.stageAllWithProgress() },
             .init(title: "Stash changes…", symbol: "tray.and.arrow.down", key: "stash") { $0.showStash = true },
             .init(title: "Stash everything now", symbol: "tray.and.arrow.down.fill", key: "stash") { $0.saveStash() },
@@ -382,8 +389,9 @@ struct CommandPalette: View {
             a.insert(.init(title: "Abort \(op.title.lowercased())", symbol: "xmark.circle", key: "op-abort") { $0.abortOperation() }, at: 1)
         }
         a += model.branches.filter { !$0.isRemote && !$0.isCurrent }.map { b in
-            PaletteAction(title: "Switch to \(b.name)", symbol: "arrow.triangle.branch", key: "checkout") { m in m.perform("Switching to \(b.name)", key: "checkout", success: "On \(b.name)") { try await $0.checkout(b.name) } }
+            PaletteAction(title: "Switch to \(b.name)", symbol: "arrow.triangle.branch", key: AppModel.switchKey(.branch(b.name))) { $0.requestSwitch(.branch(b.name)) }
         }
+        a += branchAndRemoteActions
         for st in model.stashes.prefix(10) {
             a.append(PaletteAction(title: "Pop stash “\(st.message)”", symbol: "tray.and.arrow.up.fill", key: model.stashKey(st)) { $0.applyStash(st, pop: true) })
             a.append(PaletteAction(title: "Apply stash “\(st.message)”", symbol: "tray.and.arrow.up", key: model.stashKey(st)) { $0.applyStash(st, pop: false) })

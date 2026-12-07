@@ -77,7 +77,8 @@ struct MergeEditorSheet: View {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 1100, idealWidth: 1320, minHeight: 680, idealHeight: 840)
+        // Sized to fit inside a normal main window: a sheet wider than its window is clipped.
+        .frame(minWidth: 860, idealWidth: 1080, minHeight: 560, idealHeight: 740)
         .task(id: "\(path)#\(isConflicted)") { await load() }
         .confirmationDialog("Discard your resolution of \(name)?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard choices and edits", role: .destructive) { discardResolution() }
@@ -454,7 +455,9 @@ struct MergeEditorSheet: View {
         suggestions = [:]; pendingAI = nil; beforeAI = [:]; expanded = []; current = 0; loadError = nil
         guard let repo = model.current else { loading = false; return }
         guard isConflicted else { versions = nil; loading = false; return }
-        if docs[path] == nil { loading = true }
+        // Drop the previous file's versions so the header never shows its actions while this one loads.
+        if versions?.path != path { versions = nil }
+        if docs[path] == nil || versions == nil { loading = true }
         defer { loading = false }
         do {
             let p = path
