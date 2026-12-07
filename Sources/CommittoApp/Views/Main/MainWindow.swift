@@ -24,6 +24,7 @@ struct MainWindow: View {
         .sheet(item: $model.pushRequest) { PushSheet(request: $0) }
         .sheet(item: $model.fileHistory) { FileHistorySheet(target: $0) }
         .sheet(item: $model.mergeEditor) { MergeEditorSheet(target: $0) }
+        .sheet(item: $model.mergeRequest) { MergeSheet(request: $0) }
         .sheet(item: $model.forkSheet) { mode in
             if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
         }
@@ -337,6 +338,8 @@ struct CommandPalette: View {
             .init(title: "Push to…", symbol: "arrow.up.forward.square", hint: "⌥⇧⌘P", key: "push") { $0.showPushOptions() },
             .init(title: "Push with lease…", symbol: "exclamationmark.arrow.triangle.2.circlepath", key: "push") { $0.showPushOptions(lease: true) },
             .init(title: "Undo last action", symbol: "arrow.uturn.backward", hint: "⌥⌘Z", key: "undo") { $0.undo() },
+            .init(title: "Merge…", symbol: "arrow.triangle.merge", key: "merge") { $0.showMerge(afterDismiss: true) },
+            .init(title: "Rebase onto…", symbol: "arrow.triangle.capsulepath", key: "merge") { $0.showMerge(mode: .rebase, afterDismiss: true) },
             .init(title: "Stage all changes", symbol: "plus.circle", key: "stage-all") { $0.stageAllWithProgress() },
             .init(title: "Stash changes…", symbol: "tray.and.arrow.down", key: "stash") { $0.showStash = true },
             .init(title: "Stash everything now", symbol: "tray.and.arrow.down.fill", key: "stash") { $0.saveStash() },

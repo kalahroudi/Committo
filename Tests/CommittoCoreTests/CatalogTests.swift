@@ -400,7 +400,7 @@ final class CatalogCoverageTests: XCTestCase {
         "Set or unset upstream": ["CatalogTests.testCheckoutTrackingSetsUpstream", "CatalogTests.testPushSetsUpstreamForANewBranch"],
         "Switch, carrying, stashing or discarding changes": ["ResetFlowTests.testCarryWorksWhenNothingConflictsAndAsksForADecisionWhenItDoes", "ResetFlowTests.testStashPolicyKeepsEverythingIncludingUntracked", "ResetFlowTests.testDiscardPolicyCanBeUndoneFromItsSnapshot"],
         "Detached HEAD: save to branch, go back": ["ResetFlowTests.testDetachedHeadCanBeSavedToABranch"],
-        "Merge: fast-forward, merge commit, squash": ["CatalogTests.testMergeFastForwardAndMergeCommit", "LargeProjectTests.testMergeConflictResolveAndContinue"],
+        "Merge: fast-forward, merge commit, squash": ["CatalogTests.testMergeFastForwardAndMergeCommit", "LargeProjectTests.testMergeConflictResolveAndContinue", "ConflictResolutionTests.testPreviewFastForward", "ConflictResolutionTests.testPreviewMergeCommitEqualsReality", "ConflictResolutionTests.testPreviewSquashEqualsRealityAndPreparesMessage"],
         "Continue, skip, abort any operation in progress": ["LargeProjectTests.testMergeConflictResolveAndContinue", "LargeProjectTests.testCherryPickConflictAbortRestores", "CatalogTests.testAbortOperationEndsAConflictedMerge", "InteractiveRebaseTests.testSkipDropsTheConflictingCommitAndFinishes"],
         "Rebase onto a branch (autostash)": ["CatalogTests.testRebaseOntoBranchWithAutostash"],
         "Interactive rebase: pick, reword, edit, squash, fixup, drop, reorder": ["InteractiveRebaseTests.testRandomPlansOverIndependentCommitsMatchTheModel", "InteractiveRebaseTests.testEditStopsThenContinueFinishesWithTheAmendment"],

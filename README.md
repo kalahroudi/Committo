@@ -44,7 +44,7 @@ Ground rules
 
 Current state: M0, M1, M1.5 (daily driver to replace Tower) and M2 (built-in 3-way merge editor) are done: the app builds, launches and is used daily;
 Core has 262 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
-(`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Next is merge preview UI and M3:
+(`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Merge preview is done too. Next is M3:
 PRs/issues with gates (SPEC section 7). Run Scripts/ci-local.sh before pushing.
 
 Then proceed M2 to M6 in order. After each milestone update the status table in README.md and add tests for any
@@ -130,7 +130,7 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 
 | Area | State |
 |---|---|
-| Milestones | **M0, M1, M1.5, M2 done.** Next: merge preview screen, then M3–M6 ([SPEC §14](design/SPEC.md)) |
+| Milestones | **M0, M1, M1.5, M2 done, merge preview done.** Next: M3–M6 ([SPEC §14](design/SPEC.md)) |
 | CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 262 tests |
 | SecurityCage installer (pin, verify, self-test, update, rollback), scan, MCP tools | **Compiled and tested live** against github.com/kalahroudi/securitycage; UI is mock only |
 | SwiftUI app, status item, icon script | **Builds, launches and is used daily on macOS** (`Scripts/bundle.sh` → `dist/Committo.app`) |
@@ -143,9 +143,10 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 | File history (follows renames) and blame sheet, from Changes, History and ⌘K | **Built and tested**; checked on a 50k-line file |
 | Push sheet: remote, branch, upstream, tags, force-with-lease with “what the remote loses” preview; pull strategies and per-repo default | **Built and tested** against local bare remotes |
 | Stash sheet (message, untracked, keep index, only some files), stash diff, apply / pop / to new branch / drop | **Built and tested** |
+| Merge preview (SPEC §7.6) | **Built and tested**: Merge sheet replaces direct merge/rebase; pick branch and mode (merge commit, fast-forward only, squash, rebase), before/after mini graph, one-line summary, ahead/behind, commits that get new hashes, files with result diff, conflicts with region counts; live recompute; conflicts open the merge editor, squash prepares the commit message. Opened from Branches (menu or drag onto current), History and ⌘K |
 | Fork and sync with upstream | **Built and tested**: Fork sheet (fork → clone → add upstream), Add upstream, Sync with upstream (preview, fast-forward / rebase / merge / reset, backup ref, leased push); verified by hand against local repos |
 | M1 quality: batched Agent Lens scan, checked `Sendable` everywhere in Core, undo-equality property tests, catalog coverage check | **Done**; `CatalogCoverageTests` prints the catalog rows still not built |
-| Built-in 3-way merge editor (M2) | **Built and tested**: base/mine/theirs read from index stages; diff3 regions with per-hunk mine / theirs / both (either order) / base / edit; whole-file editing; save refuses markers and stages; undo puts the exact conflict back (stages and working file); delete/modify, add/add, binary and >4 MB files handled; AI suggestion per hunk (shows what is sent on first use, applies only on click); `merge-tree` preview matches real merge, squash and rebase (screen not built yet). External merge tool kept as an option |
+| Built-in 3-way merge editor (M2) | **Built and tested**: base/mine/theirs read from index stages; diff3 regions with per-hunk mine / theirs / both (either order) / base / edit; whole-file editing; save refuses markers and stages; undo puts the exact conflict back (stages and working file); delete/modify, add/add, binary and >4 MB files handled; AI suggestion per hunk (shows what is sent on first use, applies only on click); `merge-tree` preview matches real merge, squash and rebase. External merge tool kept as an option |
 | Git-flow, GPG UI, submodule UI, branch comparison | Engine has some (submodules, patch export, worktrees); UI not built |
 | Advanced workflows: stacked branches, automatic branch cleanup, PR-based merge detection, self-hosted provider presets | Not started |
 | Agent CLI flags (Codex, Gemini, Aider, Command Code, dsh) | Defaults are best guesses — verify with each tool's `--help` |

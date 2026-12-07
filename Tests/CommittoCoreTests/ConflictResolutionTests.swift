@@ -320,4 +320,141 @@ final class ConflictResolutionTests: XCTestCase {
         let after = try await g(["status", "--porcelain=v1"]) + (try await g(["rev-parse", "HEAD"])) + (try await g(["for-each-ref"]))
         XCTAssertEqual(before, after)
     }
+
+    // MARK: Integration preview (merge sheet)
+
+    func nameStatus() async throws -> [String] {
+        try await g(["diff", "--name-only", "HEAD@{1}", "HEAD"]).split(separator: "\n").map(String.init).sorted()
+    }
+
+    func testPreviewFastForward() async throws {
+        try await branches(base: cleanBase, main: [], topic: cleanTopic)
+        let p = try await repo.previewIntegration("topic", mode: .fastForward)
+        XCTAssertTrue(p.isFastForward)
+        XCTAssertNil(p.blocked)
+        XCTAssertEqual(p.summary, "Fast-forward: 3 commits")
+        XCTAssertEqual(p.theirs.map(\.subject), ["topic 2", "topic 1", "topic 0"])
+        XCTAssertEqual(p.files.map(\.path).sorted(), ["a.txt", "b.txt", "d.txt"])
+        XCTAssertEqual(p.files.first { $0.path == "b.txt" }?.kind, .deleted)
+        XCTAssertEqual(p.files.first { $0.path == "d.txt" }?.additions, 1)
+        try await repo.integrate("topic", mode: .fastForward)
+        let head = try await g(["rev-parse", "HEAD"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(head, p.sourceHead)
+        let tree = try await headTree()
+        XCTAssertEqual(p.result.tree, tree)
+    }
+
+    func testPreviewFastForwardOnlyIsBlockedWhenDiverged() async throws {
+        try await branches(base: cleanBase, main: cleanMain, topic: cleanTopic)
+        let p = try await repo.previewIntegration("topic", mode: .fastForward)
+        XCTAssertFalse(p.isFastForward)
+        XCTAssertFalse(p.canRun)
+        XCTAssertEqual(p.summary, "Not a fast-forward: main has 2 commits topic doesn't")
+        XCTAssertTrue(p.files.isEmpty)
+        do { try await repo.integrate("topic", mode: .fastForward); XCTFail("ff-only must refuse") } catch {}
+    }
+
+    func testPreviewMergeCommitEqualsReality() async throws {
+        try await branches(base: cleanBase, main: cleanMain, topic: cleanTopic)
+        let p = try await repo.previewIntegration("topic", mode: .mergeCommit)
+        XCTAssertEqual(p.summary, "Merge commit: 3 commits")
+        XCTAssertEqual(p.aheadCount, 2)
+        XCTAssertEqual(p.behindCount, 3)
+        XCTAssertTrue(p.conflicts.isEmpty)
+        try await repo.integrate("topic", mode: .mergeCommit)
+        let tree = try await headTree()
+        XCTAssertEqual(p.result.tree, tree)
+        let parents = try await g(["log", "-1", "--format=%p"]).split(separator: " ")
+        XCTAssertEqual(parents.count, 2)
+        let changed = try await nameStatus()
+        XCTAssertEqual(p.files.map(\.path).sorted(), changed)
+        let d = try await repo.previewDiff(p, file: p.files.first { $0.path == "a.txt" }!)
+        XCTAssertEqual(d?.additions, 1)
+        XCTAssertEqual(d?.deletions, 1)
+    }
+
+    func testPreviewMergeCommitOnFastForwardStillMakesAMergeCommit() async throws {
+        try await branches(base: cleanBase, main: [], topic: cleanTopic)
+        let p = try await repo.previewIntegration("topic", mode: .mergeCommit)
+        XCTAssertTrue(p.isFastForward)
+        XCTAssertEqual(p.summary, "Merge commit: 3 commits")
+        try await repo.integrate("topic", mode: .mergeCommit)
+        let parents = try await g(["log", "-1", "--format=%p"]).split(separator: " ")
+        XCTAssertEqual(parents.count, 2)
+        let tree = try await headTree()
+        XCTAssertEqual(p.result.tree, tree)
+    }
+
+    func testPreviewMergeConflictsCountRegions() async throws {
+        let base: [String: String?] = ["a.txt": "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "c.txt": "c\n"]
+        try await branches(base: base,
+                           main: [["a.txt": "1 main\n2\n3\n4\n5\n6\n7\n8\n9 main\n", "c.txt": "c main\n"]],
+                           topic: [["a.txt": "1 topic\n2\n3\n4\n5\n6\n7\n8\n9 topic\n", "c.txt": "c topic\n"], ["e.txt": "e\n"]])
+        let p = try await repo.previewIntegration("topic", mode: .mergeCommit)
+        XCTAssertEqual(p.summary, "Merge commit: 2 commits, 2 conflicts")
+        XCTAssertEqual(p.conflicts, [PreviewConflict(path: "a.txt", regions: 2), PreviewConflict(path: "c.txt", regions: 1)])
+        XCTAssertTrue(p.files.contains { $0.path == "e.txt" && $0.kind == .added })
+        do { try await repo.integrate("topic", mode: .mergeCommit); XCTFail("expected conflicts") } catch {}
+        let real = try await conflicted()
+        XCTAssertEqual(p.conflicts.map(\.path), real)
+        let op = await repo.operationInProgress()
+        XCTAssertEqual(op, .merge)
+    }
+
+    func testPreviewSquashEqualsRealityAndPreparesMessage() async throws {
+        try await branches(base: cleanBase, main: cleanMain, topic: cleanTopic)
+        let p = try await repo.previewIntegration("topic", mode: .squash)
+        XCTAssertEqual(p.summary, "Squash: 3 commits into 1")
+        XCTAssertEqual(p.squashMessage, "Squash topic into main\n\n* topic 0\n* topic 1\n* topic 2")
+        try await repo.integrate("topic", mode: .squash)
+        let staged = try await g(["write-tree"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(p.result.tree, staged)
+        let mergeHead = try await gr(["rev-parse", "-q", "--verify", "MERGE_HEAD"])
+        XCTAssertNotEqual(mergeHead.status, 0)
+    }
+
+    func testPreviewRebaseRewritesOwnCommits() async throws {
+        try await branches(base: cleanBase, main: [["d.txt": "d\n"], ["x.txt": "x\n"]], topic: [["d.txt": "d\n"], ["y.txt": "y\n"], ["z.txt": "z\n"]])
+        try await g(["checkout", "-q", "topic"])
+        let p = try await repo.previewIntegration("main", mode: .rebase)
+        XCTAssertEqual(p.rewritten.map(\.subject), ["topic 1", "topic 2"])
+        XCTAssertEqual(p.skipped.map(\.subject), ["topic 0"])
+        XCTAssertEqual(p.summary, "Rebase: 2 commits rewritten")
+        let old = Set(p.rewritten.map(\.hash))
+        try await repo.integrate("main", mode: .rebase)
+        let tree = try await headTree()
+        XCTAssertEqual(p.result.tree, tree)
+        let now = try await g(["log", "--format=%H %s", "main..HEAD"]).split(separator: "\n")
+        XCTAssertEqual(now.map { String($0.split(separator: " ", maxSplits: 1)[1]) }, ["topic 2", "topic 1"])
+        XCTAssertTrue(now.allSatisfy { !old.contains(String($0.prefix(40))) })
+    }
+
+    func testPreviewRebaseConflictSummary() async throws {
+        try await branches(base: cleanBase, main: clashMain, topic: clashTopic)
+        try await g(["checkout", "-q", "topic"])
+        let p = try await repo.previewIntegration("main", mode: .rebase)
+        XCTAssertEqual(p.summary, "Rebase: 3 commits rewritten, 2 conflicts")
+        XCTAssertEqual(p.conflicts.map(\.path), ["a.txt", "c.txt"])
+        XCTAssertNotNil(p.result.stoppedAt)
+    }
+
+    func testPreviewRebaseFastForwardsWhenBranchHasNothingOfItsOwn() async throws {
+        try await branches(base: cleanBase, main: cleanMain, topic: [])
+        try await g(["checkout", "-q", "topic"])
+        let p = try await repo.previewIntegration("main", mode: .rebase)
+        XCTAssertTrue(p.isFastForward)
+        XCTAssertTrue(p.rewritten.isEmpty)
+        XCTAssertEqual(p.summary, "Fast-forward: 2 commits")
+    }
+
+    func testPreviewAlreadyUpToDate() async throws {
+        try await branches(base: cleanBase, main: cleanMain, topic: [])
+        for mode in MergeMode.allCases {
+            let p = try await repo.previewIntegration("topic", mode: mode)
+            XCTAssertTrue(p.isUpToDate)
+            XCTAssertFalse(p.canRun)
+            XCTAssertEqual(p.summary, "Already up to date")
+            XCTAssertTrue(p.files.isEmpty)
+        }
+    }
 }
