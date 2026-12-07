@@ -37,7 +37,6 @@ public struct LFSLock: Identifiable, Hashable, Sendable {
 public struct LFSOverview: Sendable, Equatable {
     /// `git-lfs` is on PATH.
     public var installed: Bool
-    public var version: String?
     /// The LFS clean/smudge filter is configured (by `git lfs install`); without it new files aren't converted.
     public var filterConfigured: Bool
     public var patterns: [LFSPattern]
@@ -47,8 +46,8 @@ public struct LFSOverview: Sendable, Equatable {
     public var totalBytes: Int64 { files.reduce(0) { $0 + ($1.bytes ?? 0) } }
     /// Nothing about LFS here: no patterns and no LFS files.
     public var unused: Bool { patterns.isEmpty && files.isEmpty }
-    public init(installed: Bool, version: String?, filterConfigured: Bool, patterns: [LFSPattern], files: [LFSFile]) {
-        self.installed = installed; self.version = version; self.filterConfigured = filterConfigured; self.patterns = patterns; self.files = files
+    public init(installed: Bool, filterConfigured: Bool, patterns: [LFSPattern], files: [LFSFile]) {
+        self.installed = installed; self.filterConfigured = filterConfigured; self.patterns = patterns; self.files = files
     }
 }
 
@@ -210,16 +209,15 @@ extension GitRepository {
         async let patterns = lfsPatterns()
         async let filter = Shell.run("git", ["config", "--get", "filter.lfs.clean"], cwd: url)
         let found = await patterns
-        var version: String?, files: [LFSFile] = []
+        var files: [LFSFile] = []
         if installed {
-            version = (try? await git(["lfs", "version"]))?.trimmingCharacters(in: .whitespacesAndNewlines)
             // Listing LFS files reads every pointer at HEAD; skip it where nothing routes through LFS.
             if !found.isEmpty, (try? await git(["rev-parse", "--verify", "-q", "HEAD"])) != nil {
                 files = GitLFS.parseFiles((try? await git(["lfs", "ls-files", "--long", "--size"])) ?? "")
             }
         }
         let configured = (try? await filter)?.ok ?? false
-        return LFSOverview(installed: installed, version: version, filterConfigured: configured, patterns: found, files: files)
+        return LFSOverview(installed: installed, filterConfigured: configured, patterns: found, files: files)
     }
 
     /// Every `filter=lfs` line in the root `.gitattributes` (even uncommitted) and in tracked nested ones.

@@ -166,7 +166,7 @@ final class SubmoduleLFSTests: XCTestCase {
         XCTAssertEqual(files.map(\.path), ["art/a b.psd", "big.bin", "plain.bin"])
         XCTAssertEqual(files.map(\.downloaded), [true, false, false])
         XCTAssertEqual(files.map(\.bytes), [1_500_000, 2_000, nil])
-        let o = LFSOverview(installed: true, version: nil, filterConfigured: true, patterns: [], files: files)
+        let o = LFSOverview(installed: true, filterConfigured: true, patterns: [], files: files)
         XCTAssertEqual(o.missing.count, 2); XCTAssertEqual(o.missingBytes, 2_000); XCTAssertFalse(o.unused)
 
         let plain = #"[{"id":"7","path":"b.psd","owner":{"name":"Ann"},"locked_at":"2026-01-02T03:04:05Z"},{"id":"3","path":"a.psd","owner":{"name":"Bo"},"locked_at":"2026-01-02T03:04:05.123Z"}]"#
