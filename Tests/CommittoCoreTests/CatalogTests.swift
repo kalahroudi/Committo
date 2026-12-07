@@ -424,6 +424,10 @@ final class CatalogCoverageTests: XCTestCase {
         "Worktrees: add, remove, lock, prune": ["CatalogTests.testWorktreeAddListAndRemove"],
         "Signing: SSH, GPG, 1Password": ["SigningTests.testConfigureLocalThenSignedCommitVerifies", "SigningTests.testUnsignedAndUnknownKeyAreDistinguished"],
         "Export: ZIP, patch, bundle": ["CatalogTests.testPatchCreateAndApply"],
+        "Import existing": ["LargeProjectTests.testPrepareProjectWritesIgnoresOnceAndOptimizes", "LargeProjectTests.testEngineStagesEverythingWithProgress"],
+        "Add, rename, remove, change URL": ["ForkTests.testConfigureForkAddsUpstreamTracksItAndPushesToOrigin"],
+        "Push rejected: pull with rebase, or merge": ["PushTests.testSomeoneElsesCommitsAreRemoteAheadNotRewritten", "PushTests.testAmendedCommitIsRewrittenAndLeasePushReplacesIt"],
+        "LFS: track, pull, lock": ["LargeProjectTests.testPrepareProjectTracksLFSPatternsOrRefusesClearly"],
     ]
 
     struct Row { let area: String, operation: String, engine: String }
@@ -434,8 +438,8 @@ final class CatalogCoverageTests: XCTestCase {
         let text = try String(contentsOf: repoRoot.appendingPathComponent("design/GIT-OPERATIONS.md"), encoding: .utf8)
         return text.split(separator: "\n").compactMap { line -> Row? in
             let cells = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-            // | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine |
-            guard cells.count == 10, cells[1] != "Area", !cells[1].hasPrefix("---") else { return nil }
+            // | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
+            guard cells.count == 11, cells[1] != "Area", !cells[1].hasPrefix("---") else { return nil }
             return Row(area: cells[1], operation: cells[2], engine: cells[8])
         }
     }
@@ -483,6 +487,6 @@ final class CatalogCoverageTests: XCTestCase {
         let done = rows.filter { $0.engine == "yes" }.count, partial = rows.filter { $0.engine == "partial" }.count
         let none = rows.filter { $0.engine == "no" }.count
         XCTAssertTrue(text.contains("**\(rows.count) operations.**"), "header operation count")
-        XCTAssertTrue(text.contains("Engine: \(done) done, \(partial) basic, \(none) not started."), "header engine counts: \(done)/\(partial)/\(none)")
+        XCTAssertTrue(text.contains("Engine (`CommittoCore`): \(done) done, \(partial) basic, \(none) not started."), "header engine counts: \(done)/\(partial)/\(none)")
     }
 }
