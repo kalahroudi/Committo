@@ -187,7 +187,7 @@ struct WorkDetail: View {
                 Text(item.branch).font(.title3.bold())
                 HStack {
                     if let w = item.worktree { Button("Open worktree", systemImage: "folder") { Task { await model.open(URL(fileURLWithPath: w)) } } }
-                    Button("Switch to branch", systemImage: "arrow.right.circle") { model.perform("Switching") { try await $0.checkout(item.branch) } }
+                    Button("Switch to branch", systemImage: "arrow.right.circle") { model.requestSwitch(.branch(item.branch)) }
                     Button { runReview() } label: { Label(reviewing ? "Reviewing…" : "Agent review", systemImage: "sparkles") }.disabled(reviewing || model.agent == nil)
                     Button("Merge", systemImage: "arrow.triangle.merge") { model.perform("Merging") { try await $0.merge(item.branch) } }
                 }

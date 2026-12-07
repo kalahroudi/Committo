@@ -66,6 +66,18 @@ final class AppModel {
     var mergeEditor: MergeTarget?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
     var resolvedConflicts: [String] = []
+    /// Remotes of the current repository (`AppModel+Branches.swift`).
+    var remotes: [Remote] = []
+    /// Set while HEAD is detached: drives the detached-HEAD banner.
+    var detached: DetachedHead?
+    /// Switch sheet for a dirty working copy (carry / stash / discard).
+    var switchRequest: SwitchRequest?
+    /// New-tag / move-tag sheet.
+    var tagSheet: TagSheetRequest?
+    /// Add / edit remote sheet.
+    var remoteSheet: RemoteSheetRequest?
+    /// The detached-HEAD banner's "Save to branch" name prompt (also opened from ⌘K).
+    var namingDetached = false
 
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false
@@ -102,6 +114,7 @@ final class AppModel {
             current = GitRepository(url: url)
             history.reset(for: current)
             status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
+            remotes = []; detached = nil
             signatures = [:]; lastFetch = nil; loading = true; fileHistory = nil; selectedFile = nil
         }
         if show { openMainWindow?(); closePopover?() }
@@ -143,9 +156,13 @@ final class AppModel {
         async let tg = try? r.tags()
         async let wt = try? r.worktrees()
         async let rl = try? r.reflog()
+        async let rm = try? r.remoteList()
+        async let dh = r.detachedHead()
         let (_, s2, t, w, rf) = await (log, sh, tg, wt, rl)
+        let (rms, det) = await (rm, dh)
         guard current?.url == r.url else { return }
         stashes = s2 ?? []; tags = t ?? []; worktrees = w ?? []; reflog = rf ?? []
+        remotes = rms ?? []; detached = det
         loading = false
 
         let scanned = await AgentLens.scan(r)

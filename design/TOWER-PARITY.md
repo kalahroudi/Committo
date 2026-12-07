@@ -64,15 +64,15 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | History graph | ✅ paging and filters | Content search (pickaxe/grep); remember filters per repo | P1 |
 | Commit details / diff | ✅ | Side-by-side and image diff; compare two branches | P1 |
 | File history / blame | ✅ | Blame ignoring whitespace/moves (`-w -M -C`) | P2 |
-| Branches | ✅ create/switch/rename/delete, remote tracking | Switch with carry/stash/discard choice; detached-HEAD banner; drag-and-drop merge/rebase | P1 / P2 |
+| Branches | ✅ create/switch/rename/delete, remote tracking, switch sheet (carry / stash / discard with snapshot, per-file outcome and conflicts) on every switch path, detached-HEAD banner (save to branch, back to last branch), set/unset upstream | Drag-and-drop merge/rebase | P2 |
 | Merge / rebase | ✅ | **Merge preview before running** (`merge-tree`) | P1 |
 | Conflict resolution | ✅ banner, built-in 3-way merge editor (per-hunk choices, edit, AI suggestion, undo resolution), mine/theirs, mark resolved, external tool | — | — |
 | Interactive rebase | ✅ | Fixup/squash commit from History; rebase `--onto` | P2 |
 | Cherry-pick / revert | 🟡 single commit | Multi-commit selection, `-x`, merge parent | P1 |
 | Reset / undo / reflog | ✅ | Undo beyond the last history change | P1 |
 | Stash | ✅ | Stash individual hunks | P2 |
-| Tags | 🟡 create, push, delete | Annotated message field, move tag | P1 |
-| Remotes | 🟡 add upstream | Add / rename / remove / change URL | P1 |
+| Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice) | — | — |
+| Remotes | ✅ list with fetch/push URLs; add / rename / remove (names the tracking branches affected) / change fetch or push URL, validated as you type; prune on fetch per remote; fetch one remote | — | — |
 | Submodules | 🟡 at clone time | Submodule list with update / open / sync | P1 |
 | Worktrees | 🟡 list, open, agent dispatch | Add / remove / prune UI | P2 |
 | Git LFS | 🟡 clone modes, track at setup | Track/untrack, lock/unlock, fetch missing | P1 |
@@ -90,11 +90,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 1. ~~**M2 built-in 3-way merge editor** (P0)~~: done (`MergeEditorSheet`, `MergeDocument`, `ConflictResolution.swift`). No P0 left.
 2. **Merge preview** (P1): `merge-tree` result and how commits land, before running merge/squash/rebase. Engine done (`GitRepository.previewIntegration`, tested equal to the real merge / squash / rebase); the screen is left.
 3. **Commit composer** (P1): templates, co-authors, message history, signoff.
-4. **Branch and remote management** (P1):
-   - Switch with a carry/stash/discard choice (the engine is done in `ResetFlow`).
-   - Detached-HEAD banner.
-   - Remotes add / rename / remove / URL.
-   - Annotated tags, moving a tag.
+4. ~~**Branch and remote management** (P1)~~: done. Switch sheet (`SwitchSheet`, `switchPreview` / `switchTo`), detached-HEAD banner, Remotes section with upstream (`Remotes.swift`), tag sheet with annotated / signed / move (`TagManagement.swift`).
 5. **Working-copy extras** (P1): clean with dry run, rename/move/delete, restore a file from a commit, multi-commit cherry-pick/revert.
 6. **Submodules and LFS screens** (P1): submodule list (update / open / sync); LFS track, locks, fetch missing; size prompt at clone.
 7. **Diff upgrades** (P1): side-by-side and image diff, compare branches, content search in History.
