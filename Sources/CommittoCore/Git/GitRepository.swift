@@ -42,13 +42,16 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
         return parser.result
     }
 
-    public func log(limit: Int = 500, all: Bool = true, path: String? = nil, ref: String? = nil, search: String? = nil, author: String? = nil) async throws -> [Commit] {
+    /// `skip` pages through the same ordering (`--skip`); `follow` tracks renames of a single file `path`.
+    public func log(limit: Int = 500, skip: Int = 0, all: Bool = true, path: String? = nil, follow: Bool = true, ref: String? = nil,
+                    search: String? = nil, author: String? = nil) async throws -> [Commit] {
         var a = ["log", "--topo-order", "-n", "\(limit)", "--format=" + GitParse.logFormat, "--decorate=short"]
+        if skip > 0 { a.append("--skip=\(skip)") }
         if all && ref == nil { a.append("--all") }
-        if let ref { a.append(ref) }
         if let search { a += ["-i", "--grep=" + search] }
-        if let author { a.append("--author=" + author) }
-        if let path { a += ["--follow", "--", path] }
+        if let author { a += ["-i", "--author=" + author] }
+        if let ref { a += ["--end-of-options", ref] }
+        if let path { a += (follow ? ["--follow"] : []) + ["--", path] }
         var out: [Commit] = []
         do {
             for try await rec in gitRecords(a, separator: 0x1E) {

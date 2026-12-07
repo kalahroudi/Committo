@@ -25,7 +25,8 @@ final class AppModel {
     var recents: [RepoSummary] = []
     var current: GitRepository?
     var status = RepoStatus()
-    var rows: [GraphRow] = []
+    /// History rows, filters and paging for the current repository.
+    let history = HistoryStore()
     var branches: [Branch] = []
     var stashes: [Stash] = []
     var tags: [Tag] = []
@@ -88,7 +89,8 @@ final class AppModel {
         RepoStore.shared.touch(url)
         if current?.url != url {
             current = GitRepository(url: url)
-            status = RepoStatus(); rows = []; branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
+            history.reset(for: current)
+            status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
             signatures = [:]; lastFetch = nil; loading = true
         }
         if show { openMainWindow?(); closePopover?() }
@@ -124,16 +126,13 @@ final class AppModel {
         branches = b ?? branches; inProgress = o
         statusVersion &+= 1
 
-        async let log = try? r.log(limit: 400)
+        async let log: Void = history.refresh()
         async let sh = try? r.stashes()
         async let tg = try? r.tags()
         async let wt = try? r.worktrees()
         async let rl = try? r.reflog()
-        let (l, s2, t, w, rf) = await (log, sh, tg, wt, rl)
+        let (_, s2, t, w, rf) = await (log, sh, tg, wt, rl)
         guard current?.url == r.url else { return }
-        // Graph layout walks every row; do it off the main actor.
-        let commits = l ?? []
-        rows = await Task.detached(priority: .userInitiated) { CommitGraph.layout(commits) }.value
         stashes = s2 ?? []; tags = t ?? []; worktrees = w ?? []; reflog = rf ?? []
         loading = false
 
@@ -144,7 +143,7 @@ final class AppModel {
     }
 
     func loadSignatures(_ r: GitRepository) async {
-        let todo = rows.prefix(100).map(\.commit.hash).filter { signatures[$0] == nil }
+        let todo = history.rows.prefix(100).map(\.commit.hash).filter { signatures[$0] == nil }
         guard !todo.isEmpty, let got = try? await r.signatures(for: todo), current?.url == r.url else { return }
         signatures.merge(got) { _, new in new }
     }

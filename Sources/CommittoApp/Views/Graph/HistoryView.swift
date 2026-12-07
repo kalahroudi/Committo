@@ -6,7 +6,10 @@ struct HistoryView: View {
     @State private var selected: GraphRow?
     @State private var files: [FileDiff] = []
     @State private var loadingFiles = false
-    @State private var filter = ""
+    @State private var search: String
+    @State private var author: String
+    @State private var path: String
+    @State private var scope: HistoryFilter.Scope
     @State private var namePrompt: NameTarget?
     @State private var resetTarget: Commit?
     @State private var rebaseBase: Commit?
@@ -14,35 +17,34 @@ struct HistoryView: View {
     enum NameTarget: Identifiable { case branch(Commit), tag(Commit)
         var id: String { switch self { case .branch(let c): "b\(c.hash)"; case .tag(let c): "t\(c.hash)" } } }
 
-    var rows: [GraphRow] {
-        filter.isEmpty ? model.rows : model.rows.filter { $0.commit.subject.localizedCaseInsensitiveContains(filter) || $0.commit.author.localizedCaseInsensitiveContains(filter) || $0.commit.hash.hasPrefix(filter) }
+    init() {
+        let f = AppModel.shared.history.filter
+        _search = State(initialValue: f.search); _author = State(initialValue: f.author)
+        _path = State(initialValue: f.path); _scope = State(initialValue: f.scope)
     }
-    var laneWidth: CGFloat { CGFloat(min(max(model.rows.map(\.laneCount).max() ?? 1, 1), 12)) * 16 + 12 }
+
+    var history: HistoryStore { model.history }
+    var draft: HistoryFilter { HistoryFilter(scope: scope, search: search, author: author, path: path) }
+    var laneWidth: CGFloat { CGFloat(min(max(history.maxLanes, 1), 12)) * 16 + 12 }
 
     var body: some View {
         VSplitView {
             VStack(spacing: 0) {
-                HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Filter by message, author or hash", text: $filter).textFieldStyle(.plain) }.padding(10).background(.bar)
-                if model.loading && model.rows.isEmpty { LoadingState(title: "Reading history…") }
-                else if rows.isEmpty { EmptyState(symbol: "magnifyingglass", title: filter.isEmpty ? "No commits yet" : "No matching commits", message: filter.isEmpty ? "Make the first commit in Changes." : "Try a different filter.") }
-                else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(rows) { row in
-                            HStack(spacing: 0) {
-                                GraphLane(row: row).frame(width: laneWidth, height: 30)
-                                CommitLine(row: row, signature: model.signatures[row.commit.hash])
-                            }.frame(height: 30)
-                            .background(selected?.id == row.id ? Theme.accent.opacity(0.18) : .clear)
-                            .contentShape(Rectangle()).onTapGesture { selected = row }
-                            .contextMenu { menu(row.commit) }
-                        }
-                    }
-                }
-                }
+                filterBar
+                list
             }.frame(minHeight: 260)
             detail.frame(minHeight: 160, idealHeight: 280)
         }
+        // Debounced: typing restarts the wait, and the store cancels any query this one replaces.
+        .task(id: draft) {
+            let d = draft
+            guard d != history.filter else { return }
+            if d.scope == history.filter.scope { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            history.setFilter(d)
+        }
+        .onChange(of: model.current?.url) { search = ""; author = ""; path = ""; scope = .all; selected = nil }
+        .task(id: history.rows.first?.id) { if let r = model.current { await model.loadSignatures(r) } }
         .task(id: selected?.id) {
             guard let h = selected?.commit.hash, let r = model.current else { files = []; return }
             loadingFiles = true; files = []
@@ -64,6 +66,89 @@ struct HistoryView: View {
             Button("Keep changes, staged (soft)") { reset(c, "--soft") }
             Button("Discard all changes (hard)", role: .destructive) { reset(c, "--hard") }
         } message: { c in Text("Commits after “\(c.subject)” leave the branch. A backup is in Time Machine, and ⌥⌘Z undoes it.") }
+    }
+
+    var scopeLabel: String {
+        switch scope {
+        case .all: "All branches"
+        case .current: model.status.branch.isEmpty ? "Current branch" : "Current (\(model.status.branch))"
+        case .ref(let r): r
+        }
+    }
+
+    var filterBar: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search messages or a commit hash", text: $search).textFieldStyle(.plain)
+                if history.loadingFirst && !history.rows.isEmpty { ProgressView().controlSize(.small).help("Searching history…") }
+                Text(countLabel).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            HStack(spacing: 8) {
+                Menu {
+                    Button("All branches") { scope = .all }
+                    Button("Current branch") { scope = .current }
+                    let local = model.branches.filter { !$0.isRemote }, remote = model.branches.filter(\.isRemote)
+                    if !local.isEmpty { Section("Branches") { ForEach(local) { b in Button(b.name) { scope = .ref(b.name) } } } }
+                    if !remote.isEmpty { Section("Remote branches") { ForEach(remote) { b in Button(b.name) { scope = .ref(b.name) } } } }
+                } label: { Label(scopeLabel, systemImage: "arrow.triangle.branch") }
+                .menuStyle(.borderlessButton).fixedSize().help("Which branches to show")
+                Divider().frame(height: 14)
+                Image(systemName: "person").foregroundStyle(.secondary).font(.caption)
+                TextField("Author", text: $author).textFieldStyle(.plain).frame(maxWidth: 180)
+                Divider().frame(height: 14)
+                Image(systemName: "doc").foregroundStyle(.secondary).font(.caption)
+                TextField("File or folder", text: $path).textFieldStyle(.plain).frame(maxWidth: 220)
+                Spacer()
+                if !draft.isDefault {
+                    Button("Clear") { search = ""; author = ""; path = ""; scope = .all }.buttonStyle(.link).font(.caption)
+                }
+            }.font(.callout)
+        }.padding(.horizontal, 10).padding(.vertical, 8).background(.bar)
+    }
+
+    var countLabel: String {
+        let n = history.rows.count
+        if n == 0 { return "" }
+        return "\(n.formatted())\(history.isEnd ? "" : "+") commit\(n == 1 ? "" : "s")"
+    }
+
+    @ViewBuilder var list: some View {
+        let rows = history.rows
+        if rows.isEmpty && (history.loadingFirst || model.loading) {
+            LoadingState(title: history.filter.isDefault ? "Reading history…" : "Searching history…")
+        } else if rows.isEmpty, let e = history.error {
+            EmptyState(symbol: "exclamationmark.triangle", title: e.title, message: e.suggestion ?? String(e.details.prefix(200)))
+        } else if rows.isEmpty {
+            EmptyState(symbol: "magnifyingglass", title: history.filter.isDefault ? "No commits yet" : "No matching commits",
+                       message: history.filter.isDefault ? "Make the first commit in Changes." : "Try a different branch, author, path or search.")
+        } else {
+            // Start the next page while ~100 rows are still ahead, so scrolling rarely reaches the loading row.
+            let trigger = rows[max(rows.count - 100, 0)].id
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(rows) { row in
+                        HStack(spacing: 0) {
+                            GraphLane(row: row).frame(width: laneWidth, height: 30)
+                            CommitLine(row: row, signature: model.signatures[row.commit.hash])
+                        }.frame(height: 30)
+                        .background(selected?.id == row.id ? Theme.accent.opacity(0.18) : .clear)
+                        .contentShape(Rectangle()).onTapGesture { selected = row }
+                        .contextMenu { menu(row.commit) }
+                        .onAppear { if row.id == trigger { history.loadMore() } }
+                    }
+                    if !history.isEnd {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Loading more commits…").font(.caption).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity).frame(height: 30)
+                        .onAppear { history.loadMore() }
+                    }
+                }
+            }
+            .opacity(history.loadingFirst ? 0.55 : 1)
+            .animation(.easeOut(duration: 0.15), value: history.loadingFirst)
+        }
     }
 
     func reset(_ c: Commit, _ mode: String) {
