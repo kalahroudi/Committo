@@ -26,7 +26,7 @@ struct ChangesView: View {
             }.frame(minWidth: 300, idealWidth: 340, maxWidth: 460)
             Group {
                 if loadingDiff && diff == nil { LoadingState(title: "Loading diff…") }
-                else if let diff { DiffView(diff: diff, staged: selected?.staged ?? false) }
+                else if let diff { DiffView(diff: diff, staged: selected?.staged ?? false, imagePlace: (selected?.staged ?? false) ? .staged : .unstaged) }
                 else if let f = selected, f.kind == .conflicted { ConflictDetail(path: f.path) }
                 else { EmptyState(symbol: "doc.text.magnifyingglass", title: model.status.isClean ? "Working tree clean" : "Select a file",
                                   message: model.status.isClean ? "Nothing to commit." : "Pick a change to see its diff.") }
@@ -197,6 +197,9 @@ struct ConflictDetail: View {
 struct DiffView: View {
     @Environment(AppModel.self) var model
     let diff: FileDiff, staged: Bool
+    /// What the two sides of an image are; nil shows no image preview (e.g. a stash).
+    var imagePlace: ImageDiff.Place? = nil
+    @AppStorage(DiffLayout.storageKey) private var layout: DiffLayout = .unified
     /// Changed lines ticked for line-level staging, by `DiffLine.id` (unique within one file's diff).
     @State private var selection = Set<Int>()
     @State private var discardHunk: DiffHunk?
@@ -205,10 +208,19 @@ struct DiffView: View {
         ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: 14, pinnedViews: []) {
                 HStack { Text(diff.path).font(.system(.headline, design: .monospaced)); Spacer()
-                    Text("+\(diff.additions)").foregroundStyle(.green); Text("−\(diff.deletions)").foregroundStyle(.red) }
-                if diff.isBinary { Text("Binary file").foregroundStyle(.secondary) }
+                    Text("+\(diff.additions)").foregroundStyle(.green); Text("−\(diff.deletions)").foregroundStyle(.red)
+                    if !diff.hunks.isEmpty { DiffLayoutToggle() } }
+                if diff.isImage, let imagePlace { ImageDiffView(diff: diff, place: imagePlace) }
+                else if diff.isBinary { Text("Binary file").foregroundStyle(.secondary) }
                 if diff.isTruncated { Label("Large diff: showing the first \(FileDiff.maxLinesPerFile) lines", systemImage: "scissors").font(.caption).foregroundStyle(.orange) }
-                ForEach(diff.hunks) { h in hunkView(h) }
+                if layout == .sideBySide && !diff.hunks.isEmpty {
+                    if diff.hunks.contains(where: { !$0.patch.isEmpty }) {
+                        Label("Switch to the unified layout to stage single lines or hunks.", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                    }
+                    SideBySideDiffBody(diff: diff)
+                } else {
+                    ForEach(diff.hunks) { h in hunkView(h) }
+                }
             }.padding(16).frame(minWidth: 600, alignment: .leading)
         }
         .onChange(of: diff.id) { _, _ in selection = [] }

@@ -207,6 +207,12 @@ final class DiffUpgradeTests: XCTestCase {
         pair = try await repo.imagePair(renamed, in: .commit(h2, parent: p2))
         XCTAssertEqual(pair.old, v3); XCTAssertEqual(pair.new, v3)
 
+        try v1.write(to: dir.appendingPathComponent("new.png"))
+        let untracked = try XCTUnwrap(repo.untrackedContent("new.png"))
+        XCTAssertTrue(untracked.isImage && untracked.isNewFile && untracked.hunks.isEmpty)
+        pair = try await repo.imagePair(untracked, in: .unstaged)
+        XCTAssertNil(pair.old); XCTAssertEqual(pair.new, v1)
+
         let missing = try await repo.blob("nope.png", at: .revision("HEAD"))
         XCTAssertNil(missing)
         do { _ = try await repo.blob("brand.png", at: .revision("HEAD"), maxBytes: 2); XCTFail("expected the size cap") }

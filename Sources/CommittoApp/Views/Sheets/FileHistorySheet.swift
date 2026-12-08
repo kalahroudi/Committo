@@ -144,7 +144,7 @@ struct FileHistorySheet: View {
             }
             if open {
                 Group {
-                    if let d = diffs[c.hash] { FileDiffBody(diff: d) }
+                    if let d = diffs[c.hash] { FileDiffContent(diff: d, place: .commit(c.hash, parent: c.parents.first)) }
                     else if let e = diffErrors[c.hash] { Text(e).font(.caption).foregroundStyle(.secondary).padding(8) }
                     else { HStack { ProgressView().controlSize(.small); Text("Loading diff…").font(.caption).foregroundStyle(.secondary) }.padding(8) }
                 }

@@ -114,7 +114,12 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
     }
     public func rawDiff(base: String, head: String) async throws -> String { try await git(["diff", "--no-color", "\(base)...\(head)"]) }
     public func show(_ hash: String) async throws -> [FileDiff] { try await parseDiff(["show", "--no-color", "--format=", hash]) }
+    /// An untracked file as an all-added diff; an image comes back as a binary new file so it is shown as an image.
     public func untrackedContent(_ path: String, maxBytes: Int = 1 << 20) -> FileDiff? {
+        if ImageDiff.isImage(path) {
+            guard FileManager.default.fileExists(atPath: url.appendingPathComponent(path).path) else { return nil }
+            return FileDiff(path: path, hunks: [], isBinary: true, header: "diff --git a/\(path) b/\(path)\nnew file mode 100644")
+        }
         guard let h = try? FileHandle(forReadingFrom: url.appendingPathComponent(path)) else { return nil }
         defer { try? h.close() }
         guard let data = try? h.read(upToCount: maxBytes + 1) else { return nil }

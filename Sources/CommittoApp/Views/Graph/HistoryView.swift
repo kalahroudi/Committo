@@ -10,6 +10,8 @@ struct HistoryView: View {
     @State private var author: String
     @State private var path: String
     @State private var scope: HistoryFilter.Scope
+    @State private var content: String
+    @State private var contentMode: HistoryFilter.ContentMode
     @State private var namePrompt: NameTarget?
     @State private var resetTarget: Commit?
     @State private var rebaseBase: Commit?
@@ -23,10 +25,17 @@ struct HistoryView: View {
         let f = AppModel.shared.history.filter
         _search = State(initialValue: f.search); _author = State(initialValue: f.author)
         _path = State(initialValue: f.path); _scope = State(initialValue: f.scope)
+        _content = State(initialValue: f.content); _contentMode = State(initialValue: f.contentMode)
+    }
+
+    /// Takes the store's filter into the bar (a repository opened with its remembered filter).
+    func syncFromStore() {
+        let f = history.filter
+        search = f.search; author = f.author; path = f.path; scope = f.scope; content = f.content; contentMode = f.contentMode
     }
 
     var history: HistoryStore { model.history }
-    var draft: HistoryFilter { HistoryFilter(scope: scope, search: search, author: author, path: path) }
+    var draft: HistoryFilter { HistoryFilter(scope: scope, search: search, author: author, path: path, content: content, contentMode: contentMode) }
     var laneWidth: CGFloat { CGFloat(min(max(history.maxLanes, 1), 12)) * 16 + 12 }
 
     var body: some View {
@@ -41,12 +50,13 @@ struct HistoryView: View {
         // Debounced: typing restarts the wait, and the store cancels any query this one replaces.
         .task(id: draft) {
             let d = draft
-            guard d != history.filter else { return }
+            guard d != history.filter, d.contentProblem == nil else { return }
             if d.scope == history.filter.scope { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled else { return }
             history.setFilter(d)
         }
-        .onChange(of: model.current?.url) { search = ""; author = ""; path = ""; scope = .all; selected = nil; picked.clear() }
+        .onChange(of: model.current?.url) { selected = nil; picked.clear() }
+        .onChange(of: history.restored) { syncFromStore() }
         .task(id: history.rows.first?.id) { if let r = model.current { await model.loadSignatures(r) } }
         .task(id: selected?.id) {
             guard let h = selected?.commit.hash, let r = model.current else { files = []; return }
@@ -84,6 +94,21 @@ struct HistoryView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Search messages or a commit hash", text: $search).textFieldStyle(.plain)
+                Divider().frame(height: 14)
+                Menu {
+                    Picker("Match", selection: $contentMode) {
+                        Label("Text added or removed (-S)", systemImage: "plusminus").tag(HistoryFilter.ContentMode.occurrences)
+                        Label("Changed lines matching a regex (-G)", systemImage: "asterisk").tag(HistoryFilter.ContentMode.regex)
+                    }.pickerStyle(.inline)
+                } label: { Image(systemName: contentMode == .regex ? "asterisk" : "text.magnifyingglass") }
+                .menuStyle(.borderlessButton).fixedSize()
+                .help(contentMode == .regex ? "Search changes: commits whose changed lines match a regular expression (git log -G)"
+                                            : "Search changes: commits that add or remove this text (git log -S)")
+                TextField(contentMode == .regex ? "Changed lines matching (regex)" : "Code added or removed", text: $content)
+                    .textFieldStyle(.plain).frame(maxWidth: 240)
+                if let problem = draft.contentProblem {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(problem)
+                }
                 if history.loadingFirst && !history.rows.isEmpty { ProgressView().controlSize(.small).help("Searching history…") }
                 Text(countLabel).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
@@ -95,7 +120,9 @@ struct HistoryView: View {
                     if !local.isEmpty { Section("Branches") { ForEach(local) { b in Button(b.name) { scope = .ref(b.name) } } } }
                     if !remote.isEmpty { Section("Remote branches") { ForEach(remote) { b in Button(b.name) { scope = .ref(b.name) } } } }
                 } label: { Label(scopeLabel, systemImage: "arrow.triangle.branch") }
-                .menuStyle(.borderlessButton).fixedSize().help("Which branches to show")
+                .menuStyle(.borderlessButton).fixedSize().help("Which branches to show (remembered for this repository)")
+                Button("Compare branches…", systemImage: "arrow.left.arrow.right") { model.showCompare() }
+                    .buttonStyle(.borderless).labelStyle(.iconOnly).help("Compare two branches: commits and files that differ")
                 Divider().frame(height: 14)
                 Image(systemName: "person").foregroundStyle(.secondary).font(.caption)
                 TextField("Author", text: $author).textFieldStyle(.plain).frame(maxWidth: 180)
@@ -104,7 +131,7 @@ struct HistoryView: View {
                 TextField("File or folder", text: $path).textFieldStyle(.plain).frame(maxWidth: 220)
                 Spacer()
                 if !draft.isDefault {
-                    Button("Clear", systemImage: "xmark.circle") { search = ""; author = ""; path = ""; scope = .all }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Clear")
+                    Button("Clear", systemImage: "xmark.circle") { search = ""; author = ""; path = ""; scope = .all; content = "" }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Clear")
                 }
             }.font(.callout)
         }.padding(.horizontal, 10).padding(.vertical, 8).background(.bar)
@@ -124,7 +151,7 @@ struct HistoryView: View {
             EmptyState(symbol: "exclamationmark.triangle", title: e.title, message: e.suggestion ?? String(e.details.prefix(200)))
         } else if rows.isEmpty {
             EmptyState(symbol: "magnifyingglass", title: history.filter.isDefault ? "No commits yet" : "No matching commits",
-                       message: history.filter.isDefault ? "Make the first commit in Changes." : "Try a different branch, author, path or search.")
+                       message: history.filter.isDefault ? "Make the first commit in Changes." : "Try a different branch, author, path or search. Filters are remembered per repository; Clear resets them.")
         } else {
             // Start the next page while ~100 rows are still ahead, so scrolling rarely reaches the loading row.
             let trigger = rows[max(rows.count - 100, 0)].id
@@ -190,6 +217,7 @@ struct HistoryView: View {
             Button("Merge this commit into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(c.hash) }
         }
         if let b = tips.first { Button("Rebase \(model.status.branch) onto \(b)…", systemImage: "arrow.triangle.capsulepath") { model.showMerge(b, mode: .rebase) } }
+        if let b = tips.first { Button("Compare \(b) with \(model.status.branch)…", systemImage: "arrow.left.arrow.right") { model.showCompare(base: model.status.branch, head: b) } }
         Divider()
         Button("Cherry-pick onto \(model.status.branch)") { model.perform("Cherry-picking \(c.shortHash)", key: "cherry-pick", success: "Cherry-picked \(c.shortHash)") { try await $0.cherryPick(c.hash) } }
         Button("Revert", systemImage: "arrow.uturn.left") { model.perform("Reverting \(c.shortHash)", key: "revert", success: "Reverted \(c.shortHash)") { try await $0.revert(c.hash) } }
@@ -229,7 +257,7 @@ struct HistoryView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     if loadingFiles { HStack { ProgressView().controlSize(.small); Text("Loading files…").font(.caption).foregroundStyle(.secondary) } }
                     ForEach(files) { f in
-                        DisclosureGroup { DiffMini(diff: f) } label: { HStack { Text(f.path).font(.system(size: 12, design: .monospaced)); Spacer(); Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red) }.font(.caption) }
+                        DisclosureGroup { FileDiffContent(diff: f, place: .commit(c.hash, parent: c.parents.first)) } label: { HStack { Text(f.path).font(.system(size: 12, design: .monospaced)); Spacer(); Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red) }.font(.caption) }
                         .contextMenu {
                             Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }
                             Button("Blame…", systemImage: "person.text.rectangle") { model.showFileHistory(f.path, tab: .blame, rev: c.hash) }

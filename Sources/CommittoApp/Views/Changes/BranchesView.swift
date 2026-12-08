@@ -161,6 +161,7 @@ struct BranchesView: View {
         if !b.isCurrent {
             Button("Merge into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(b.name) }
             Button("Rebase \(model.status.branch) onto \(b.name)…", systemImage: "arrow.triangle.capsulepath") { model.showMerge(b.name, mode: .rebase) }
+            Button("Compare with \(model.status.branch)…", systemImage: "arrow.left.arrow.right") { model.showCompare(base: model.status.branch, head: b.name) }
         }
         if !b.isRemote {
             Divider()
