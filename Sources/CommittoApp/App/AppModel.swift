@@ -66,6 +66,8 @@ final class AppModel {
     var mergeEditor: MergeTarget?
     /// Merge preview sheet (`Views/Merge/MergeSheet.swift`).
     var mergeRequest: MergeRequest?
+    /// Branch comparison sheet (`Views/Sheets/CompareSheet.swift`).
+    var compareRequest: CompareRequest?
     /// A commit message prepared by an operation (squash); the commit box takes it once.
     var preparedMessage: String?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
@@ -169,6 +171,8 @@ final class AppModel {
         branches = b ?? branches; inProgress = o
         resolvedConflicts = o == nil ? [] : await r.undoableResolutions()
         statusVersion &+= 1
+        // A remembered History scope whose branch is gone (deleted, renamed) falls back to all branches.
+        if b != nil { history.dropMissingRef(knownRefs: Set(branches.map(\.name))) }
 
         async let log: Void = history.refresh()
         async let sh = try? r.stashes()

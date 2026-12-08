@@ -44,12 +44,14 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
 
     /// `skip` pages through the same ordering (`--skip`); `follow` tracks renames of a single file `path`.
     public func log(limit: Int = 500, skip: Int = 0, all: Bool = true, path: String? = nil, follow: Bool = true, ref: String? = nil,
-                    search: String? = nil, author: String? = nil) async throws -> [Commit] {
+                    search: String? = nil, author: String? = nil, content: (text: String, regex: Bool)? = nil) async throws -> [Commit] {
         var a = ["log", "--topo-order", "-n", "\(limit)", "--format=" + GitParse.logFormat, "--decorate=short"]
         if skip > 0 { a.append("--skip=\(skip)") }
         if all && ref == nil { a.append("--all") }
         if let search { a += ["-i", "--grep=" + search] }
         if let author { a += ["-i", "--author=" + author] }
+        // Pickaxe: -S finds commits that change how often the text occurs, -G those whose changed lines match.
+        if let content { a.append((content.regex ? "-G" : "-S") + content.text) }
         if let ref { a += ["--end-of-options", ref] }
         if let path { a += (follow ? ["--follow"] : []) + ["--", path] }
         var out: [Commit] = []
@@ -112,7 +114,12 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
     }
     public func rawDiff(base: String, head: String) async throws -> String { try await git(["diff", "--no-color", "\(base)...\(head)"]) }
     public func show(_ hash: String) async throws -> [FileDiff] { try await parseDiff(["show", "--no-color", "--format=", hash]) }
+    /// An untracked file as an all-added diff; an image comes back as a binary new file so it is shown as an image.
     public func untrackedContent(_ path: String, maxBytes: Int = 1 << 20) -> FileDiff? {
+        if ImageDiff.isImage(path) {
+            guard FileManager.default.fileExists(atPath: url.appendingPathComponent(path).path) else { return nil }
+            return FileDiff(path: path, hunks: [], isBinary: true, header: "diff --git a/\(path) b/\(path)\nnew file mode 100644")
+        }
         guard let h = try? FileHandle(forReadingFrom: url.appendingPathComponent(path)) else { return nil }
         defer { try? h.close() }
         guard let data = try? h.read(upToCount: maxBytes + 1) else { return nil }

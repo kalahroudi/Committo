@@ -22,7 +22,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 - **Everyday work:**
   - Line and hunk staging, discard with confirmation.
   - Commit composer: templates, co-author picker, signoff, message history (↑ recalls, failed attempts kept), 50/72 hints, fixup/squash for autosquash, empty commit, amend keeping the message.
-  - History paging and filters: branch, author, path, message/hash.
+  - History paging and filters: branch, author, path, message/hash, content (`-S` / `-G`); filters remembered per repository.
+  - Side-by-side or unified diffs, image diffs (side by side, swipe, onion skin), compare two branches.
   - File history (follows renames) and blame.
   - Stash with message or only some files, stash diff, stash to branch.
   - Clean untracked/ignored files from a dry-run checklist; rename, move, delete; restore a file from any commit. Each saves a snapshot first (Undo, Time Machine).
@@ -64,8 +65,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
 | Signing | 🟡 SSH | GPG and 1Password | P1 |
 | Fetch / pull / push | ✅ incl. lease, pull strategies | Push several branches at once | P2 |
-| History graph | ✅ paging and filters | Content search (pickaxe/grep); remember filters per repo | P1 |
-| Commit details / diff | ✅ | Side-by-side and image diff; compare two branches | P1 |
+| History graph | ✅ paging and filters, content search (`-S` text / `-G` regex), filters remembered per repo | — | — |
+| Commit details / diff | ✅ unified or side-by-side (changed span highlighted), image diff with side by side / swipe / onion skin, compare two branches (commits each lacks, files, merge from there) | Word-level diff across wrapped lines | P2 |
 | File history / blame | ✅ | Blame ignoring whitespace/moves (`-w -M -C`) | P2 |
 | Branches | ✅ create/switch/rename/delete, remote tracking, switch sheet (carry / stash / discard with snapshot, per-file outcome and conflicts) on every switch path, detached-HEAD banner (save to branch, back to last branch), set/unset upstream | Drag-and-drop merge/rebase | P2 |
 | Merge / rebase | ✅ merge preview sheet: merge commit / fast-forward only / squash / rebase, before/after graph, files with result diff, conflicts with region counts, from Branches (menu, drag onto current), History and ⌘K | Provider-side merge options and ruleset locks (§7.6) | P2 |
@@ -96,7 +97,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 4. ~~**Branch and remote management** (P1)~~: done. Switch sheet (`SwitchSheet`, `switchPreview` / `switchTo`), detached-HEAD banner, Remotes section with upstream (`Remotes.swift`), tag sheet with annotated / signed / move (`TagManagement.swift`).
 5. ~~**Working-copy extras** (P1)~~: done (`WorkingCopy.swift`; `CleanSheet`, `FileActionSheet`, `RestoreFileSheet`, `MultiPickSheet`). Clean with dry run, rename/move/delete, restore a file from a commit, multi-commit cherry-pick/revert.
 6. ~~**Submodules and LFS screens** (P1)~~: done. Submodules and Git LFS sections in Branches (`Submodules.swift`, `LFS.swift`, `Views/Submodules/SubmodulesLFSView.swift`), LFS size prompt and install offer after clone.
-7. **Diff upgrades** (P1): side-by-side and image diff, compare branches, content search in History.
+7. ~~**Diff upgrades** (P1)~~: done (`DiffUpgrades.swift`, `Views/Components/DiffUpgradeViews.swift`, `CompareSheet`). Side-by-side layout with changed-span highlight (one switch for every diff), image diff (side by side, swipe, onion skin), compare two branches (since fork point or tip to tip), content search (`-S` / `-G`) in History, History filters remembered per repository.
 8. **GPG / 1Password signing and identity profiles** (P1).
 9. **P2 polish:**
    - Repo groups and pinning, multiple windows.

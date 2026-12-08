@@ -19,17 +19,25 @@ final class HistoryStore {
     private(set) var loadingFirst = false
     private(set) var loadingMore = false
     private(set) var error: ExplainedError?
+    /// Bumped when the filter changes from outside the filter bar (a repository opens with its remembered filter,
+    /// a remembered branch is gone), so the bar can take the new values without fighting what the user is typing.
+    private(set) var restored = 0
+
+    static let memoryKey = "historyFilters"
+    /// The last filter used in each repository (`HistoryFilterMemory`), kept in user defaults.
+    private var memory = HistoryFilterMemory(data: UserDefaults.standard.data(forKey: HistoryStore.memoryKey))
 
     private var repo: GitRepository?
     private var pager = HistoryPager(filter: HistoryFilter())
     private var generation = 0
     private var task: Task<Void, Never>?
 
-    /// New repository: drop rows and filters.
+    /// New repository: drop rows and start from the filter last used there.
     func reset(for repo: GitRepository?) {
         cancel()
         self.repo = repo
-        filter = HistoryFilter()
+        filter = repo.map { memory.filter(for: $0.url.path) } ?? HistoryFilter()
+        restored &+= 1
         pager = HistoryPager(filter: filter)
         rows = []; maxLanes = 1; isEnd = true; error = nil
         loadingFirst = repo != nil
@@ -38,7 +46,24 @@ final class HistoryStore {
     func setFilter(_ f: HistoryFilter) {
         guard f != filter else { return }
         filter = f
+        remember()
         reload()
+    }
+
+    /// Puts a branch scope that no longer exists back to all branches.
+    func dropMissingRef(knownRefs: Set<String>) {
+        let r = filter.resolved(knownRefs: knownRefs)
+        guard r != filter else { return }
+        filter = r
+        restored &+= 1
+        remember()
+        reload()
+    }
+
+    private func remember() {
+        guard let repo else { return }
+        memory.remember(filter, for: repo.url.path)
+        UserDefaults.standard.set(memory.encoded(), forKey: Self.memoryKey)
     }
 
     /// Starts over with the first page of the current filter. Old rows stay until the new ones arrive.

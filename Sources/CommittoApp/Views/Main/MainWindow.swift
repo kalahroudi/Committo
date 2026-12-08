@@ -30,6 +30,7 @@ struct MainWindow: View {
         .sheet(item: $model.restoreFile) { RestoreFileSheet(target: $0) }
         .sheet(item: $model.multiPick) { MultiPickSheet(request: $0) }
         .sheet(item: $model.mergeRequest) { MergeSheet(request: $0) }
+        .sheet(item: $model.compareRequest) { CompareSheet(request: $0) }
         .sheet(item: $model.switchRequest) { SwitchSheet(request: $0) }
         .sheet(item: $model.tagSheet) { TagSheet(request: $0) }
         .sheet(item: $model.remoteSheet) { RemoteSheet(request: $0) }
@@ -393,6 +394,13 @@ struct CommandPalette: View {
             PaletteAction(title: "Switch to \(b.name)", symbol: "arrow.triangle.branch", key: AppModel.switchKey(.branch(b.name))) { $0.requestSwitch(.branch(b.name)) }
         }
         a += branchAndRemoteActions
+        if model.current != nil {
+            a.append(.init(title: "Compare branches…", symbol: "arrow.left.arrow.right") { $0.showCompare(afterDismiss: true) })
+            a += model.branches.filter { !$0.isRemote && !$0.isCurrent }.prefix(20).map { b in
+                PaletteAction(title: "Compare \(b.name) with \(model.status.branch)", symbol: "arrow.left.arrow.right") {
+                    $0.showCompare(base: $0.status.branch, head: b.name, afterDismiss: true) }
+            }
+        }
         a += submoduleAndLFSActions
         for st in model.stashes.prefix(10) {
             a.append(PaletteAction(title: "Pop stash “\(st.message)”", symbol: "tray.and.arrow.up.fill", key: model.stashKey(st)) { $0.applyStash(st, pop: true) })
