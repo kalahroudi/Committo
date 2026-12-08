@@ -172,6 +172,28 @@ struct PaneShortcuts: View {
 
 struct Sidebar: View {
     @Environment(AppModel.self) var model
+    static let minWidth: CGFloat = 190, maxWidth: CGFloat = 360
+    /// The width the user dragged the sidebar to, restored next launch. Double-click the edge for the default.
+    @AppStorage("sidebarWidth") private var savedWidth: Double = 230
+    @State private var live: CGFloat?
+    @State private var dragStart: CGFloat?
+    var width: CGFloat { min(max(live ?? CGFloat(savedWidth), Self.minWidth), Self.maxWidth) }
+
+    var resizeHandle: some View {
+        Color.clear.frame(width: 8).frame(maxHeight: .infinity).contentShape(Rectangle())
+            .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { v in
+                    if dragStart == nil { dragStart = width }
+                    live = min(max((dragStart ?? width) + v.translation.width, Self.minWidth), Self.maxWidth)
+                }
+                .onEnded { _ in
+                    if let live { savedWidth = Double(live.rounded()) }
+                    live = nil; dragStart = nil
+                })
+            .onTapGesture(count: 2) { savedWidth = 230 }
+            .help("Drag to resize the sidebar; double-click for the default width")
+    }
     var body: some View {
         VStack(spacing: 0) {
             RepoSwitcherButton().padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
@@ -187,8 +209,11 @@ struct Sidebar: View {
             .listStyle(.sidebar)
             .disabled(model.current == nil)
         }
-        .frame(minWidth: 200)
-        .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
+        // The handle sets the width. In this AppKit-hosted window the split view honours only the
+        // content's own frame (it ignores `ideal` and squeezes below `min`), so the frame carries it.
+        .frame(width: width)
+        .overlay(alignment: .trailing) { resizeHandle }
+        .navigationSplitViewColumnWidth(width)
     }
 
     func row(_ p: Pane, badge: Int = 0, alert: Bool = false) -> some View {
