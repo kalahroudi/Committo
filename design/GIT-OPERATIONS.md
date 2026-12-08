@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**72 operations.** In the app: 51 done, 9 partly, 12 not yet. Engine (`CommittoCore`): 54 done, 7 basic, 11 not started. Mock: 34 shown, 8 partly, 30 not yet. *App* = reachable from a screen or ⌘K today.
+**73 operations.** In the app: 54 done, 8 partly, 11 not yet. Engine (`CommittoCore`): 57 done, 6 basic, 10 not started. Mock: 34 shown, 8 partly, 31 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -71,9 +71,10 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Extras | LFS: track, pull, lock | Branches → Git LFS | W | untrack | `lfs_*` | partial | yes | yes |
 | Extras | LFS in an existing repo: fetch missing files, prune old ones, list locks | Branches → Git LFS | W | refetch | `lfs_fetch` / `lfs_prune` | no | partial | partial |
 | Extras | Sparse checkout, partial clone | Clone sheet | W | reset sparse set | `sparse_*` | no | no | no |
-| Extras | Hooks: view, enable, skip once | Settings | W | revert | `hooks_*` | no | no | no |
-| Extras | Config: identity, profiles, aliases | Settings | W | revert | `config_*` | partial | no | no |
-| Extras | Signing: SSH, GPG, 1Password | Settings | W | revert | `signing_*` | yes | partial | partial |
+| Extras | Hooks: view, turn off and on, skip once for a commit or push | Identity & Hooks sheet, Commit options, Push sheet | W | turn back on | `hooks_*` | no | yes | yes |
+| Extras | Identity profiles per repository: name, email, signing; suggested by remote or folder | Settings → Identities, Identity & Hooks sheet | W | use global identity | `config_*` | partial | yes | yes |
+| Extras | Config: aliases | Settings | W | revert | `config_*` | no | no | no |
+| Extras | Signing: SSH, GPG, 1Password | Settings → Signing | W | turn off | `signing_*` | yes | yes | yes |
 | Extras | Maintenance: gc, repack, prune, fsck | Repo settings | W | n/a | `maintenance` | no | no | no |
 | Extras | git-flow | Settings | W | n/a | `flow_*` | partial | no | no |
 | Extras | Export: ZIP, patch, bundle | History menu | R | n/a | `export` | no | partial | partial |

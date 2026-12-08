@@ -28,6 +28,8 @@ public protocol HostingProvider: Sendable {
     func merge(repo: String, number: Int, method: String) async throws
     /// Registers an SSH public key as a *signing* key (not an authentication key) so commits show as verified.
     func uploadSigningKey(title: String, publicKey: String) async throws
+    /// Adds an ASCII-armored GPG public key to the signed-in account, so commits signed with it show as verified.
+    func uploadGPGKey(title: String, armoredKey: String) async throws
     /// Starts a fork of `repo`. The provider finishes it asynchronously; poll `isForkReady` before cloning.
     func fork(repo: String, options: ForkOptions) async throws -> RemoteRepo
     func isForkReady(fullName: String) async throws -> Bool
@@ -43,6 +45,9 @@ public struct ForkOptions: Sendable, Equatable {
 extension HostingProvider {
     public func uploadSigningKey(title: String, publicKey: String) async throws {
         throw ProviderError(message: "Uploading signing keys is not supported for \(kind.rawValue) yet. Add the key in the provider's web settings.")
+    }
+    public func uploadGPGKey(title: String, armoredKey: String) async throws {
+        throw ProviderError(message: "Uploading GPG keys is not supported for \(kind.rawValue) yet. Add the key in the provider's web settings.")
     }
     public func fork(repo: String, options: ForkOptions) async throws -> RemoteRepo {
         throw ProviderError(message: "Forking is not supported for \(kind.rawValue) yet. Fork in the provider's web UI, then clone your fork.")
@@ -107,6 +112,10 @@ public struct GitHubProvider: HostingProvider {
         request("/user/ssh_signing_keys", method: "POST", body: ["title": .string(title), "key": .string(publicKey)])
     }
     public func uploadSigningKey(title: String, publicKey: String) async throws { _ = try await HTTP.json(signingKeyRequest(title: title, publicKey: publicKey)) }
+    func gpgKeyRequest(title: String, armoredKey: String) -> URLRequest {
+        request("/user/gpg_keys", method: "POST", body: ["name": .string(title), "armored_public_key": .string(armoredKey)])
+    }
+    public func uploadGPGKey(title: String, armoredKey: String) async throws { _ = try await HTTP.json(gpgKeyRequest(title: title, armoredKey: armoredKey)) }
     func remoteRepo(_ j: JSONValue) -> RemoteRepo {
         RemoteRepo(fullName: j["full_name"]?.string ?? "", cloneURL: j["clone_url"]?.string ?? "", htmlURL: j["html_url"]?.string ?? "", description: j["description"]?.string,
                    isPrivate: j["private"]?.bool ?? false, updatedAt: HTTP.date(j["pushed_at"]?.string), language: j["language"]?.string, stars: j["stargazers_count"]?.int ?? 0)
@@ -174,6 +183,10 @@ public struct GitLabProvider: HostingProvider {
         request("/user/keys", method: "POST", body: ["title": .string(title), "key": .string(publicKey), "usage_type": "signing"])
     }
     public func uploadSigningKey(title: String, publicKey: String) async throws { _ = try await HTTP.json(signingKeyRequest(title: title, publicKey: publicKey)) }
+    func gpgKeyRequest(title: String, armoredKey: String) -> URLRequest {
+        request("/user/gpg_keys", method: "POST", body: ["key": .string(armoredKey)])
+    }
+    public func uploadGPGKey(title: String, armoredKey: String) async throws { _ = try await HTTP.json(gpgKeyRequest(title: title, armoredKey: armoredKey)) }
     func remoteRepo(_ j: JSONValue) -> RemoteRepo {
         RemoteRepo(fullName: j["path_with_namespace"]?.string ?? "", cloneURL: j["http_url_to_repo"]?.string ?? "", htmlURL: j["web_url"]?.string ?? "", description: j["description"]?.string,
                    isPrivate: j["visibility"]?.string != "public", updatedAt: HTTP.date(j["last_activity_at"]?.string), language: nil, stars: j["star_count"]?.int ?? 0)

@@ -32,6 +32,7 @@ struct MainWindow: View {
         .sheet(item: $model.multiPick) { MultiPickSheet(request: $0) }
         .sheet(item: $model.mergeRequest) { MergeSheet(request: $0) }
         .sheet(item: $model.compareRequest) { CompareSheet(request: $0) }
+        .sheet(isPresented: $model.showRepoSetup) { RepoSetupSheet() }
         .sheet(isPresented: $model.showAddWorktree) { AddWorktreeSheet() }
         .sheet(item: $model.patchRequest) { PatchApplySheet(request: $0) }
         .sheet(item: $model.bisectStart) { BisectStartSheet(request: $0) }
@@ -400,6 +401,10 @@ struct CommandPalette: View {
         a += branchAndRemoteActions
         if model.current != nil {
             a.append(.init(title: "Compare branches…", symbol: "arrow.left.arrow.right") { $0.showCompare(afterDismiss: true) })
+            a.append(.init(title: "Identity & hooks…", symbol: "person.badge.key") { $0.showRepoSetup(afterDismiss: true) })
+            for p in model.profiles.profiles where p.id != model.currentProfile?.id {
+                a.append(.init(title: "Commit as \(p.label) here (\(p.email))", symbol: "person.crop.circle.badge.checkmark", key: "identity") { $0.applyProfile(p) })
+            }
             a.append(.init(title: "Add worktree…", symbol: "square.on.square.badge.person.crop") { m in m.afterPalette { m.showAddWorktree = true } })
             a.append(.init(title: "Apply patch file…", symbol: "doc.badge.plus") { m in m.afterPalette { m.choosePatchFile() } })
             a.append(.init(title: "Apply patch from clipboard", symbol: "doc.on.clipboard") { m in m.afterPalette { m.applyPatchFromClipboard() } })
