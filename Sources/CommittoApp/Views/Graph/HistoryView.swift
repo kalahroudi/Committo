@@ -4,8 +4,8 @@ import CommittoCore
 struct HistoryView: View {
     @Environment(AppModel.self) var model
     @State private var selected: GraphRow?
-    @State private var files: [FileDiff] = []
-    @State private var loadingFiles = false
+    /// Author, path and content filters, folded away unless in use.
+    @State private var showFilters = false
     @State private var search: String
     @State private var author: String
     @State private var path: String
@@ -38,13 +38,14 @@ struct HistoryView: View {
     var laneWidth: CGFloat { CGFloat(min(max(history.maxLanes, 1), 12)) * 16 + 12 }
 
     var body: some View {
-        VSplitView {
+        ListDetailSplit(listIdeal: 420, listMax: 640) {
             VStack(spacing: 0) {
                 filterBar
                 list
                 if picked.count > 1 { MultiSelectionBar(commits: pickedCommits) { picked.clear() } }
-            }.frame(minHeight: 260)
-            detail.frame(minHeight: 160, idealHeight: 280)
+            }
+        } detail: {
+            detail
         }
         // Debounced: typing restarts the wait, and the store cancels any query this one replaces.
         .task(id: draft) {
@@ -57,12 +58,7 @@ struct HistoryView: View {
         .onChange(of: model.current?.url) { selected = nil; picked.clear() }
         .onChange(of: history.restored) { syncFromStore() }
         .task(id: history.rows.first?.id) { if let r = model.current { await model.loadSignatures(r) } }
-        .task(id: selected?.id) {
-            guard let h = selected?.commit.hash, let r = model.current else { files = []; return }
-            loadingFiles = true; files = []
-            let got = (try? await r.show(h)) ?? []
-            if !Task.isCancelled { files = got; loadingFiles = false }
-        }
+        .onAppear { showFilters = !author.isEmpty || !path.isEmpty || !content.isEmpty }
         .sheet(item: $namePrompt) { t in
             switch t {
             case .branch(let c): NamePrompt(title: "New branch at \(c.shortHash)", placeholder: "feature/from-\(c.shortHash)", message: c.subject, action: "Create and Switch") { n in
@@ -89,51 +85,70 @@ struct HistoryView: View {
     }
 
     var filterBar: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search messages or a commit hash", text: $search).textFieldStyle(.plain)
-                Divider().frame(height: 14)
-                Menu {
-                    Picker("Match", selection: $contentMode) {
-                        Label("Text added or removed (-S)", systemImage: "plusminus").tag(HistoryFilter.ContentMode.occurrences)
-                        Label("Changed lines matching a regex (-G)", systemImage: "asterisk").tag(HistoryFilter.ContentMode.regex)
-                    }.pickerStyle(.inline)
-                } label: { Image(systemName: contentMode == .regex ? "asterisk" : "text.magnifyingglass") }
-                .menuStyle(.borderlessButton).fixedSize()
-                .help(contentMode == .regex ? "Search changes: commits whose changed lines match a regular expression (git log -G)"
-                                            : "Search changes: commits that add or remove this text (git log -S)")
-                TextField(contentMode == .regex ? "Changed lines matching (regex)" : "Code added or removed", text: $content)
-                    .textFieldStyle(.plain).frame(maxWidth: 240)
-                if let problem = draft.contentProblem {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(problem)
-                }
+        VStack(spacing: 0) {
+            ColumnHeader(title: "History", subtitle: countLabel, symbol: Pane.history.symbol) {
                 if history.loadingFirst && !history.rows.isEmpty { ProgressView().controlSize(.small).help("Searching history…") }
-                Text(countLabel).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            }
-            HStack(spacing: 8) {
                 Menu {
                     Button("All branches", systemImage: "arrow.triangle.branch") { scope = .all }
                     Button("Current branch", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { scope = .current }
                     let local = model.branches.filter { !$0.isRemote }, remote = model.branches.filter(\.isRemote)
                     if !local.isEmpty { Section("Branches") { ForEach(local) { b in Button(b.name) { scope = .ref(b.name) } } } }
                     if !remote.isEmpty { Section("Remote branches") { ForEach(remote) { b in Button(b.name) { scope = .ref(b.name) } } } }
-                } label: { Label(scopeLabel, systemImage: "arrow.triangle.branch") }
-                .menuStyle(.borderlessButton).fixedSize().help("Which branches to show (remembered for this repository)")
-                Button("Compare branches…", systemImage: "arrow.left.arrow.right") { model.showCompare() }
-                    .buttonStyle(.borderless).labelStyle(.iconOnly).help("Compare two branches: commits and files that differ")
-                Divider().frame(height: 14)
-                Image(systemName: "person").foregroundStyle(.secondary).font(.caption)
-                TextField("Author", text: $author).textFieldStyle(.plain).frame(maxWidth: 180)
-                Divider().frame(height: 14)
-                Image(systemName: "doc").foregroundStyle(.secondary).font(.caption)
-                TextField("File or folder", text: $path).textFieldStyle(.plain).frame(maxWidth: 220)
-                Spacer()
-                if !draft.isDefault {
-                    Button("Clear", systemImage: "xmark.circle") { search = ""; author = ""; path = ""; scope = .all; content = "" }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Clear")
+                } label: { Label(scopeLabel, systemImage: "arrow.triangle.branch").lineLimit(1) }
+                .menuStyle(.borderlessButton).fixedSize().font(.caption)
+                .help("Which branches to show (remembered for this repository)")
+                IconButton(symbol: "arrow.left.arrow.right", help: "Compare two branches: commits and files that differ") { model.showCompare() }
+                IconButton(symbol: showFilters || hasExtraFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle",
+                           help: "Filter by author, file or changed code") { withAnimation(.snappy(duration: 0.2)) { showFilters.toggle() } }
+            }
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    ColumnSearchField(prompt: "Search messages or a commit hash", text: $search)
+                    if !draft.isDefault {
+                        IconButton(symbol: "xmark.circle", help: "Clear all filters") { search = ""; author = ""; path = ""; scope = .all; content = "" }
+                    }
                 }
-            }.font(.callout)
-        }.padding(.horizontal, 10).padding(.vertical, 8).background(.bar)
+                if showFilters {
+                    HStack(spacing: 6) {
+                        filterField("person", "Author", $author)
+                        filterField("doc", "File or folder", $path)
+                    }
+                    HStack(spacing: 6) {
+                        Menu {
+                            Picker("Match", selection: $contentMode) {
+                                Label("Text added or removed (-S)", systemImage: "plusminus").tag(HistoryFilter.ContentMode.occurrences)
+                                Label("Changed lines matching a regex (-G)", systemImage: "asterisk").tag(HistoryFilter.ContentMode.regex)
+                            }.pickerStyle(.inline)
+                        } label: { Image(systemName: contentMode == .regex ? "asterisk" : "text.magnifyingglass") }
+                        .menuStyle(.borderlessButton).fixedSize()
+                        .help(contentMode == .regex ? "Search changes: commits whose changed lines match a regular expression (git log -G)"
+                                                    : "Search changes: commits that add or remove this text (git log -S)")
+                        TextField(contentMode == .regex ? "Changed lines matching (regex)" : "Code added or removed", text: $content)
+                            .textFieldStyle(.plain)
+                            .padding(.horizontal, 8).padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        if let problem = draft.contentProblem {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(problem)
+                        }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .overlay(alignment: .bottom) { Divider() }
+        }
+    }
+
+    var hasExtraFilters: Bool { !author.isEmpty || !path.isEmpty || !content.isEmpty }
+
+    func filterField(_ symbol: String, _ prompt: String, _ text: Binding<String>) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.caption).foregroundStyle(.secondary)
+            TextField(prompt, text: text).textFieldStyle(.plain)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 
     var countLabel: String {
@@ -157,11 +172,16 @@ struct HistoryView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(rows) { row in
+                        let isSelected = selected?.id == row.id || picked.contains(row.commit.hash)
                         HStack(spacing: 0) {
-                            GraphLane(row: row).frame(width: laneWidth, height: 30)
+                            GraphLane(row: row).frame(width: laneWidth, height: 46)
                             CommitLine(row: row, signature: model.signatures[row.commit.hash])
-                        }.frame(height: 30)
-                        .background(selected?.id == row.id || picked.contains(row.commit.hash) ? Theme.accent.opacity(0.18) : .clear)
+                        }.frame(height: 46)
+                        .background {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(isSelected ? Theme.accent.opacity(0.18) : .clear)
+                                .padding(.horizontal, 4).padding(.vertical, 1)
+                        }
                         .contentShape(Rectangle()).onTapGesture { picked.click(row.commit.hash, in: rows.map(\.commit.hash)); selected = row }
                         .contextMenu { menu(row.commit) }
                         .onAppear { if row.id == trigger { history.loadMore() } }
@@ -170,7 +190,7 @@ struct HistoryView: View {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text("Loading more commits…").font(.caption).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity).frame(height: 30)
+                        }.frame(maxWidth: .infinity).frame(height: 46)
                         .onAppear { history.loadMore() }
                     }
                 }
@@ -259,33 +279,8 @@ struct HistoryView: View {
     }
 
     @ViewBuilder var detail: some View {
-        if let c = selected?.commit {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack { Text(c.subject).font(.headline); Spacer(); Chip(text: c.shortHash, tint: Theme.accent) }
-                    HStack { Label(c.author, systemImage: "person"); Label(c.date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
-                        let kind = AgentKind.detect(author: c.author, email: c.email, coAuthors: c.coAuthors); if kind != .human { Chip(text: kind.displayName, symbol: kind.symbol, tint: Theme.accent2) } }
-                        .font(.caption).foregroundStyle(.secondary)
-                    if loadingFiles { HStack { ProgressView().controlSize(.small); Text("Loading files…").font(.caption).foregroundStyle(.secondary) } }
-                    ForEach(files) { f in
-                        DisclosureGroup { FileDiffContent(diff: f, place: .commit(c.hash, parent: c.parents.first)) } label: { HStack { Text(f.path).font(.system(size: 12, design: .monospaced)); Spacer(); Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red)
-                            ExternalDiffButton(diff: f, place: .commit(c.hash, parent: c.parents.first)) }.font(.caption) }
-                        .contextMenu {
-                            Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }
-                            Button("Blame…", systemImage: "person.text.rectangle") { model.showFileHistory(f.path, tab: .blame, rev: c.hash) }
-                                .disabled(f.header.contains("\ndeleted file mode"))
-                            Button("Restore this version…", systemImage: "clock.arrow.2.circlepath") {
-                                model.restoreFile = RestoreFileTarget(path: f.path, commit: c.hash, label: "\(c.shortHash) “\(c.subject)”") }
-                                .disabled(f.header.contains("\ndeleted file mode"))
-                            Button("Restore version before this commit…", systemImage: "clock.arrow.circlepath") {
-                                model.restoreFile = RestoreFileTarget(path: f.path, commit: c.hash + "^", label: "before \(c.shortHash)") }
-                                .disabled(f.header.contains("\nnew file mode") || c.parents.isEmpty)
-                            Button("Copy path", systemImage: "doc.on.doc") { model.copyToPasteboard(f.path) }
-                        }
-                    }
-                }.padding(14)
-            }
-        } else { EmptyState(symbol: "point.topleft.down.curvedto.point.bottomright.up", title: "Select a commit", message: "See its files and diffs here.") }
+        if let c = selected?.commit { CommitDetailView(commit: c) }
+        else { EmptyState(symbol: "point.topleft.down.curvedto.point.bottomright.up", title: "Select a commit", message: "Its files and changes show here.") }
     }
 }
 
@@ -305,23 +300,26 @@ struct CommitLine: View {
     let row: GraphRow
     var signature: SignatureInfo?
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(row.commit.refs.prefix(3), id: \.self) { r in
-                Chip(text: r.replacingOccurrences(of: "HEAD -> ", with: ""), symbol: r.contains("HEAD") ? "location.fill" : r.hasPrefix("tag:") ? "tag" : "arrow.triangle.branch",
-                     tint: r.contains("HEAD") ? Theme.accent : r.hasPrefix("tag:") ? .orange : .teal)
+        let c = row.commit
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(c.subject).font(.system(size: 13, weight: c.refs.contains { $0.contains("HEAD") } ? .semibold : .regular)).lineLimit(1)
+                if let sig = signature, sig.status.isSigned {
+                    Image(systemName: sig.status.isVerified ? "checkmark.seal.fill" : "exclamationmark.seal")
+                        .font(.system(size: 11)).foregroundStyle(sig.status.isVerified ? .green : .orange)
+                        .help(sig.status.isVerified ? "Verified signature\(sig.signer.map { " from \($0)" } ?? "")" : "Signed, but not verified (\(sig.status))")
+                }
+                Spacer(minLength: 4)
+                Text(c.date.relative).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
             }
-            let kind = AgentKind.detect(author: row.commit.author, email: row.commit.email, coAuthors: row.commit.coAuthors)
-            if kind != .human { Image(systemName: kind.symbol).font(.system(size: 10)).foregroundStyle(Theme.accent2).help(kind.displayName) }
-            Text(row.commit.subject).font(.system(size: 13)).lineLimit(1)
-            if let sig = signature, sig.status.isSigned {
-                Image(systemName: sig.status.isVerified ? "checkmark.seal.fill" : "exclamationmark.seal")
-                    .font(.system(size: 11)).foregroundStyle(sig.status.isVerified ? .green : .orange)
-                    .help(sig.status.isVerified ? "Verified signature\(sig.signer.map { " from \($0)" } ?? "")" : "Signed, but not verified (\(sig.status))")
-            }
-            Spacer(minLength: 8)
-            Text(row.commit.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(row.commit.date.relative).font(.caption).foregroundStyle(.tertiary).frame(width: 90, alignment: .trailing)
-            Text(row.commit.shortHash).font(.system(size: 11, design: .monospaced)).foregroundStyle(.tertiary)
+            HStack(spacing: 5) {
+                let kind = AgentKind.detect(author: c.author, email: c.email, coAuthors: c.coAuthors)
+                if kind != .human { Image(systemName: kind.symbol).font(.system(size: 10)).foregroundStyle(Theme.accent2).help(kind.displayName) }
+                Text(c.author).lineLimit(1)
+                Text(c.shortHash).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.tertiary)
+                ForEach(c.refs.prefix(3), id: \.self) { RefChip(ref: $0) }
+                Spacer(minLength: 0)
+            }.font(.caption).foregroundStyle(.secondary)
         }.padding(.trailing, 12)
     }
 }

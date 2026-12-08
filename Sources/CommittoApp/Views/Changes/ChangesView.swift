@@ -9,8 +9,13 @@ struct ChangesView: View {
     @State private var confirmDiscard: FileChange?
 
     var body: some View {
-        HSplitView {
+        ListDetailSplit(listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
+                ColumnHeader(title: "Changes", subtitle: changesSubtitle, symbol: Pane.changes.symbol) {
+                    if !model.status.isClean {
+                        ActionButton(title: "Stage all", symbol: "plus.circle", key: "stage-all", help: "Stage all changes", showTitle: false) { model.stageAllWithProgress() }
+                    }
+                }
                 if model.status.isTruncated { truncatedBanner }
                 Group {
                     if model.loading { LoadingState(title: "Reading changes…") }
@@ -19,18 +24,19 @@ struct ChangesView: View {
                             conflictSection
                             fileSection("Staged", model.status.staged, staged: true, total: model.status.stagedTotal)
                             fileSection("Changes", model.status.unstaged.filter { $0.kind != .conflicted }, staged: false, total: model.status.unstagedTotal - model.status.conflictedTotal)
-                        }.listStyle(.inset)
+                        }.listStyle(.inset).scrollContentBackground(.hidden)
                     }
                 }.frame(maxHeight: .infinity)
                 CommitComposerView()
-            }.frame(minWidth: 300, idealWidth: 340, maxWidth: 460)
+            }
+        } detail: {
             Group {
                 if loadingDiff && diff == nil { LoadingState(title: "Loading diff…") }
                 else if let diff { DiffView(diff: diff, staged: selected?.staged ?? false, imagePlace: (selected?.staged ?? false) ? .staged : .unstaged) }
                 else if let f = selected, f.kind == .conflicted { ConflictDetail(path: f.path) }
                 else { EmptyState(symbol: "doc.text.magnifyingglass", title: model.status.isClean ? "Working tree clean" : "Select a file",
                                   message: model.status.isClean ? "Nothing to commit." : "Pick a change to see its diff.") }
-            }.frame(minWidth: 400)
+            }
         }
         .task(id: "\(selected?.id ?? "")#\(model.statusVersion)") { await load() }
         .onChange(of: selected?.path, initial: true) { _, p in model.selectedFile = p }
@@ -40,6 +46,11 @@ struct ChangesView: View {
                 if let f = confirmDiscard { model.perform("Discarding \((f.path as NSString).lastPathComponent)", key: "discard:\(f.path)") { try await $0.discard([f.path], untracked: f.kind == .untracked) } }
             }
         } message: { Text(confirmDiscard?.kind == .untracked ? "The new file is deleted from disk." : "Your edits to this file are lost. This can't be undone.") }
+    }
+
+    var changesSubtitle: String {
+        if model.status.isClean { return "Working tree clean" }
+        return "\(model.status.stagedTotal) staged · \(model.status.unstagedTotal) unstaged"
     }
 
     var truncatedBanner: some View {

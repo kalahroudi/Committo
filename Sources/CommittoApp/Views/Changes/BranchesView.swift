@@ -11,29 +11,35 @@ struct BranchesView: View {
     @State private var prompt: Prompt?
     @State private var confirm: Confirm?
     @State private var filter = ""
-    /// Hash of the stash whose contents are shown beside the list.
+    /// What the details column shows: a branch (`b:` + full ref name) or a stash (its hash).
     @State private var selectedStash: String?
     var shownStash: Stash? { selectedStash.flatMap { h in model.stashes.first { $0.hash == h } } }
+    var shownBranch: Branch? {
+        guard let s = selectedStash, s.hasPrefix("b:") else { return nil }
+        return model.branches.first { $0.id == String(s.dropFirst(2)) }
+    }
 
     func matches(_ b: Branch) -> Bool { filter.isEmpty || b.name.localizedCaseInsensitiveContains(filter) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Filter branches", text: $filter).textFieldStyle(.plain)
-                ActionButton(title: "New Branch", symbol: "plus", key: "create-branch", help: "New branch from the current commit (⇧⌘B)", showTitle: false) { prompt = .newBranch }
-                    .keyboardShortcut("b", modifiers: [.command, .shift])
-            }.padding(10).background(.bar)
-            if model.loading { LoadingState(title: "Reading branches…") }
-            else {
-                HSplitView {
-                    list.frame(minWidth: 320)
-                    if let s = shownStash {
-                        StashDetail(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStash(s) },
-                                    onClose: { selectedStash = nil }).frame(minWidth: 520)
-                    }
+        ListDetailSplit(listMin: 300, listIdeal: 360, listMax: 520) {
+            VStack(spacing: 0) {
+                ColumnHeader(title: "Branches", subtitle: "\(model.branches.filter { !$0.isRemote }.count) local · \(model.stashes.count) stashes", symbol: Pane.branches.symbol) {
+                    ActionButton(title: "New Branch", symbol: "plus", key: "create-branch", help: "New branch from the current commit (⇧⌘B)", showTitle: false) { prompt = .newBranch }
+                        .keyboardShortcut("b", modifiers: [.command, .shift])
                 }
+                ColumnSearchField(prompt: "Filter branches", text: $filter).padding(.horizontal, 10).padding(.vertical, 8)
+                Divider()
+                if model.loading { LoadingState(title: "Reading branches…") }
+                else { list }
+            }
+        } detail: {
+            if let s = shownStash {
+                StashDetail(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStash(s) }, onClose: { selectedStash = nil })
+            } else if let b = shownBranch {
+                BranchDetail(branch: b, menu: { menu(b) }, onSwitch: { checkout(b) })
+            } else {
+                EmptyState(symbol: "arrow.triangle.branch", title: "Select a branch or stash", message: "See where it points, how it compares with its upstream, and what its last commit changed.")
             }
         }
         .sheet(item: $prompt) { p in
@@ -139,6 +145,7 @@ struct BranchesView: View {
         }
         .frame(minHeight: 32)
         .contentShape(Rectangle())
+        .tag("b:" + b.id)
         // Double-click switches, like every desktop git client.
         .onTapGesture(count: 2) { checkout(b) }
         .contextMenu { menu(b) }
@@ -176,19 +183,105 @@ struct BranchesView: View {
     func switchTarget(_ b: Branch) -> SwitchTarget { b.isRemote ? .remoteBranch(b.name) : .branch(b.name) }
 }
 
+/// Column three for a branch: where it points, its upstream, actions, then its tip commit.
+struct BranchDetail<Actions: View>: View {
+    @Environment(AppModel.self) var model
+    let branch: Branch
+    @ViewBuilder var menu: () -> Actions
+    let onSwitch: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: branch.isCurrent ? "location.fill" : branch.isRemote ? "cloud" : "arrow.triangle.branch")
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(branch.name).font(.system(size: 15, weight: .semibold)).textSelection(.enabled)
+                        if branch.isCurrent { Chip(text: "current", tint: Theme.accent) }
+                    }
+                    HStack(spacing: 6) {
+                        if let up = branch.upstream { Label(up, systemImage: "arrow.up.arrow.down") } else if !branch.isRemote { Text("No upstream") }
+                        if branch.upstream != nil || !branch.isRemote { Text("·").foregroundStyle(.tertiary) }
+                        Text("updated \(branch.lastCommit.relative)")
+                    }.font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                SyncBadge(ahead: branch.ahead, behind: branch.behind)
+                if !branch.isCurrent {
+                    Button(branch.isRemote ? "Check Out" : "Switch", systemImage: "arrow.right.circle") { onSwitch() }
+                        .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.small)
+                }
+                Menu { menu() } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Branch actions")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            Divider()
+            CommitDetailLoader(rev: branch.fullName).id(branch.id)
+        }
+    }
+}
+
+/// Every place HEAD has been: the entries in column two, the commit each points at in column three.
 struct ReflogView: View {
     @Environment(AppModel.self) var model
+    @State private var selected: ReflogEntry.ID?
+    var entry: ReflogEntry? { model.reflog.first { $0.id == selected } }
+
     var body: some View {
-        List(model.reflog) { e in
-            HStack {
-                Image(systemName: "clock.arrow.circlepath").foregroundStyle(Theme.gradient)
-                VStack(alignment: .leading) { Text(e.message).lineLimit(1); Text("\(e.selector) · \(e.date.relative)").font(.caption).foregroundStyle(.secondary) }
-                Spacer()
-                Chip(text: String(e.hash.prefix(7)), tint: Theme.accent)
-                Button("Restore to new branch", systemImage: "arrow.uturn.backward.circle") { model.perform("Restoring", key: "restore:\(e.hash)", success: "Restored to restore-\(e.hash.prefix(7))") { try await $0.createBranch("restore-\(e.hash.prefix(7))", from: e.hash) } }
-                    .buttonStyle(.link).disabled(model.ops.isRunning("restore:\(e.hash)"))
+        ListDetailSplit(listMin: 300, listIdeal: 380, listMax: 560) {
+            VStack(spacing: 0) {
+                ColumnHeader(title: "Time Machine", subtitle: "\(model.reflog.count) places HEAD has been", symbol: Pane.reflog.symbol)
+                FileSnapshotsStrip()
+                List(model.reflog, selection: $selected) { e in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(e.message).lineLimit(1)
+                            HStack(spacing: 5) {
+                                Text(e.selector).font(.system(size: 10.5, design: .monospaced))
+                                Text("·"); Text(e.date.relative)
+                            }.font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        if model.ops.isRunning("restore:\(e.hash)") { ProgressView().controlSize(.mini) }
+                        Text(String(e.hash.prefix(7))).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.tertiary)
+                    }
+                    .padding(.vertical, 3)
+                    .tag(e.id)
+                    .contextMenu {
+                        Button("Restore to new branch", systemImage: "arrow.uturn.backward.circle") { restore(e) }
+                        Button("Copy hash", systemImage: "number") { model.copyToPasteboard(e.hash) }
+                    }
+                }
+                .listStyle(.inset).scrollContentBackground(.hidden)
+                .overlay { if model.reflog.isEmpty { EmptyState(symbol: "clock.arrow.circlepath", title: "Nothing to recover", message: "The reflog shows every place HEAD has been — lost commits show up here.") } }
             }
-        }.safeAreaInset(edge: .top, spacing: 0) { FileSnapshotsStrip() }
-        .overlay { if model.reflog.isEmpty { EmptyState(symbol: "clock.arrow.circlepath", title: "Nothing to recover", message: "The reflog shows every place HEAD has been — lost commits show up here.") } }
+        } detail: {
+            if let e = entry {
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "clock.arrow.circlepath").foregroundStyle(Theme.gradient)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(e.message).font(.callout.weight(.medium)).lineLimit(1)
+                            Text("\(e.selector) · \(e.date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        ActionButton(title: "Restore to New Branch", symbol: "arrow.uturn.backward.circle", key: "restore:\(e.hash)",
+                                     help: "Create restore-\(e.hash.prefix(7)) at this commit") { restore(e) }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    Divider()
+                    CommitDetailLoader(rev: e.hash).id(e.id)
+                }
+            } else {
+                EmptyState(symbol: "clock.arrow.circlepath", title: "Select an entry", message: "See the commit HEAD pointed at, and bring it back on a new branch.")
+            }
+        }
+    }
+
+    func restore(_ e: ReflogEntry) {
+        model.perform("Restoring", key: "restore:\(e.hash)", success: "Restored to restore-\(e.hash.prefix(7))") { try await $0.createBranch("restore-\(e.hash.prefix(7))", from: e.hash) }
     }
 }

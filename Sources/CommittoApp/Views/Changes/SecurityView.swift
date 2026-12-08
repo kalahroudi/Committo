@@ -7,20 +7,74 @@ struct SecurityView: View {
     @State private var scanning = false
     @State private var scanned = false
 
+    @State private var selected: Finding.ID?
+    var shown: Finding? { findings.first { $0.id == selected } }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading) { Text("Security scan").font(.title2.bold()); Text("Secrets, risky patterns and CI red flags in your uncommitted changes. Runs fully offline.").foregroundStyle(.secondary) }
-                    Spacer()
-                    Button { Task { await scan() } } label: { Label(scanning ? "Scanning…" : "Scan now", systemImage: "play.fill") }.buttonStyle(.borderedProminent).tint(Theme.accent).disabled(scanning)
+        ListDetailSplit(listMin: 320, listIdeal: 400, listMax: 580) {
+            VStack(spacing: 0) {
+                ColumnHeader(title: "Security", subtitle: scanned ? "\(findings.count) finding\(findings.count == 1 ? "" : "s") in uncommitted changes" : "Scanning…", symbol: Pane.security.symbol) {
+                    if scanning { ProgressView().controlSize(.small) }
+                    IconButton(symbol: "arrow.clockwise", help: "Scan again") { Task { await scan() } }.disabled(scanning)
                 }
-                if scanned && findings.isEmpty { Card { Label("No findings in your changes", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.headline) } }
-                HStack { ForEach(Severity.allCases.reversed(), id: \.self) { s in Chip(text: "\(s.label) \(findings.filter { $0.severity == s }.count)", tint: Theme.color(s)) } }
-                ForEach(findings) { f in Card { FindingRow(f: f) } }
-            }.padding(18)
-        }.task { await scan() }
+                if !findings.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(Severity.allCases.reversed(), id: \.self) { s in
+                            let n = findings.filter { $0.severity == s }.count
+                            if n > 0 { Chip(text: "\(s.label) \(n)", tint: Theme.color(s)) }
+                        }
+                        Spacer()
+                    }.padding(.horizontal, 12).padding(.vertical, 8)
+                    Divider()
+                }
+                List(findings, selection: $selected) { f in
+                    HStack(alignment: .top, spacing: 8) {
+                        Circle().fill(Theme.color(f.severity)).frame(width: 8, height: 8).padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(f.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                            Text("\(f.file):\(f.line)").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                        }
+                    }.padding(.vertical, 2).tag(f.id)
+                }
+                .listStyle(.inset).scrollContentBackground(.hidden)
+                .overlay {
+                    if scanned && findings.isEmpty {
+                        EmptyState(symbol: "checkmark.seal", title: "No findings", message: "Secrets, risky patterns and CI red flags in your uncommitted changes show up here. Runs fully offline.")
+                    }
+                }
+            }
+        } detail: {
+            if let f = shown {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 8) {
+                            Chip(text: f.severity.label, tint: Theme.color(f.severity))
+                            if let c = f.certainty { Chip(text: c, tint: .secondary) }
+                            Spacer()
+                            Text(f.rule).font(.system(size: 11, design: .monospaced)).foregroundStyle(.tertiary)
+                        }
+                        Text(f.title).font(.title3.weight(.semibold))
+                        Button { model.showFileHistory(f.file) } label: {
+                            Label("\(f.file):\(f.line)", systemImage: "doc.text").font(.system(size: 12, design: .monospaced))
+                        }.buttonStyle(.link).help("Show file history")
+                        if !f.snippet.isEmpty {
+                            Text(f.snippet).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+                                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        Card { Label(f.advice, systemImage: "lightbulb").font(.callout) }
+                        if let prompt = f.fixPrompt {
+                            Button("Copy fix prompt for an agent", systemImage: "doc.on.doc") { model.copyToPasteboard(prompt) }
+                        }
+                    }.padding(18)
+                }
+            } else {
+                EmptyState(symbol: "lock.shield", title: findings.isEmpty ? "Nothing to review" : "Select a finding", message: "Its location, the matching code and how to fix it show here.")
+            }
+        }
+        .task { await scan() }
     }
+
     func scan() async {
         guard let r = model.current else { return }
         scanning = true; defer { scanning = false; scanned = true }

@@ -3,11 +3,15 @@ import CommittoCore
 
 struct MainWindow: View {
     @Environment(AppModel.self) var model
+    /// The navigation sidebar is column one; hide it (toolbar button or ⌃⌘S) to give the list and details the room.
+    @AppStorage("sidebarVisible") private var sidebarVisible = true
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: Binding(get: { sidebarVisible ? .all : .detailOnly },
+                                                      set: { sidebarVisible = $0 != .detailOnly })) {
             Sidebar()
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             VStack(spacing: 0) {
                 if let op = model.inProgress { OperationBanner(op: op) }
@@ -45,7 +49,7 @@ struct MainWindow: View {
             if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
         }
         .sheet(isPresented: $model.showShortcuts) { ShortcutsSheet() }
-        .background { PaneShortcuts() }
+        .background { PaneShortcuts(toggleSidebar: toggleSidebar) }
         .background { WindowTitle(title: model.current?.name ?? "Committo") }
     }
 
@@ -67,9 +71,15 @@ struct MainWindow: View {
         }
     }
 
+    func toggleSidebar() { withAnimation(.snappy(duration: 0.25)) { sidebarVisible.toggle() } }
+
     var publish: Bool { model.status.upstream == nil && model.current != nil && !model.loading }
 
     @ToolbarContentBuilder var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Button { toggleSidebar() } label: { Label("Sidebar", systemImage: "sidebar.leading") }
+                .help(sidebarVisible ? "Hide the sidebar (⌃⌘S)" : "Show the sidebar (⌃⌘S)")
+        }
         ToolbarItemGroup(placement: .navigation) {
             ActionButton(title: "Fetch", symbol: "arrow.triangle.2.circlepath", key: "fetch", help: "Fetch from all remotes (⇧⌘F)", showTitle: false) { model.fetch() }
             ActionButton(title: "Pull", symbol: "arrow.down.to.line", key: "pull", badge: model.status.behind,
@@ -141,8 +151,10 @@ struct PushOptionsMenu: View {
 /// Global shortcuts for panes and sync actions. Real buttons (zero-size) so they work wherever focus is.
 struct PaneShortcuts: View {
     @Environment(AppModel.self) var model
+    var toggleSidebar: () -> Void = {}
     var body: some View {
         ZStack {
+            Button("") { toggleSidebar() }.keyboardShortcut("s", modifiers: [.command, .control])
             ForEach(Pane.allCases) { p in Button("") { model.pane = p }.keyboardShortcut(p.shortcut, modifiers: .command) }
             Button("") { model.showPalette = true }.keyboardShortcut("k", modifiers: .command)
             Button("") { model.fetch() }.keyboardShortcut("f", modifiers: [.command, .shift])
@@ -175,18 +187,24 @@ struct Sidebar: View {
             .listStyle(.sidebar)
             .disabled(model.current == nil)
         }
-        .navigationSplitViewColumnWidth(min: 220, ideal: 240)
+        .frame(minWidth: 200)
+        .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
     }
 
     func row(_ p: Pane, badge: Int = 0, alert: Bool = false) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: p.symbol).frame(width: 18).foregroundStyle(model.pane == p ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
+            Image(systemName: p.symbol).frame(width: 18).foregroundStyle(model.pane == p ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             Text(p.rawValue)
             Spacer(minLength: 4)
             if alert { Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.orange) }
-            if badge > 0 { Text(badge > 9999 ? "9999+" : "\(badge)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+            if badge > 0 {
+                Text(badge > 9999 ? "9999+" : "\(badge)").font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Color.primary.opacity(model.pane == p ? 0.14 : 0.08), in: Capsule())
+                    .foregroundStyle(.secondary)
+            }
         }
-        .frame(minHeight: 26)
+        .frame(minHeight: 28)
         .contentShape(Rectangle())
         .tag(p)
         .help("\(p.rawValue) (⌘\(String(p.shortcut.character)))")

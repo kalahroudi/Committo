@@ -11,10 +11,12 @@ struct PullRequestsView: View {
     @State private var provider: HostingProvider?
 
     var body: some View {
-        HSplitView {
+        ListDetailSplit(listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
-                HStack { Text(slug ?? "Pull requests").font(.headline); Spacer(); if loading { ProgressView().controlSize(.small) }
-                    IconButton(symbol: "arrow.clockwise", help: "Reload") { Task { await load() } } }.padding(10).background(.bar)
+                ColumnHeader(title: "Pull Requests", subtitle: slug.map { "\($0) · \(prs.count) open" }, symbol: Pane.pulls.symbol) {
+                    if loading { ProgressView().controlSize(.small) }
+                    IconButton(symbol: "arrow.clockwise", help: "Reload") { Task { await load() } }
+                }
                 if let message { EmptyState(symbol: "person.badge.key", title: "Connect an account", message: message) }
                 else { List(prs, selection: Binding(get: { selected?.id }, set: { id in selected = prs.first { $0.id == id } })) { pr in
                     VStack(alignment: .leading, spacing: 3) {
@@ -23,12 +25,13 @@ struct PullRequestsView: View {
                             let k = AgentKind.detect(branch: pr.headRef, author: pr.author); if k != .human { Chip(text: k.displayName, symbol: k.symbol, tint: Theme.accent2) } }
                             .font(.caption).foregroundStyle(.secondary)
                     }.tag(pr.id).padding(.vertical, 2)
-                } }
-            }.frame(minWidth: 300, idealWidth: 340, maxWidth: 440)
+                }.listStyle(.inset).scrollContentBackground(.hidden) }
+            }
+        } detail: {
             Group {
                 if let pr = selected, let provider { PRDeepDiveView(pr: pr, provider: provider).id(pr.id) }
                 else { EmptyState(symbol: "arrow.triangle.pull", title: "Deep dive", message: "Select a PR for risk scoring, a security scan and an agent review.") }
-            }.frame(minWidth: 460)
+            }
         }
         .task(id: model.current?.id) { await load() }
     }

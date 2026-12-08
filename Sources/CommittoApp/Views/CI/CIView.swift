@@ -46,14 +46,16 @@ struct CIView: View {
     @State private var ci = CIModel()
 
     var body: some View {
-        HSplitView {
+        ListDetailSplit(listMin: 360, listIdeal: 440, listMax: 620) {
+            VStack(spacing: 0) {
+            ColumnHeader(title: "CI Runners", subtitle: "\(ci.workflows.count) workflow job\(ci.workflows.count == 1 ? "" : "s")", symbol: Pane.ci.symbol) {
+                Picker("Runner", selection: $ci.selectedRunner) {
+                    Text("This Mac (act)").tag("local")
+                    ForEach(ci.servers) { Text($0.name).tag($0.name) }
+                }.labelsHidden().frame(maxWidth: 170).onChange(of: ci.selectedRunner) { _, _ in Task { if let r = model.current { await ci.load(r) } } }
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack { Text("CI Runners").font(.title2.bold()); Spacer()
-                        Picker("Runner", selection: $ci.selectedRunner) {
-                            Text("This Mac (act)").tag("local")
-                            ForEach(ci.servers) { Text($0.name).tag($0.name) }
-                        }.frame(width: 220).onChange(of: ci.selectedRunner) { _, _ in Task { if let r = model.current { await ci.load(r) } } } }
                     if ci.selectedRunner == "local" { prerequisites }
                     ForEach(ci.workflows) { w in
                         Card {
@@ -67,8 +69,10 @@ struct CIView: View {
                     }
                     if ci.workflows.isEmpty { EmptyState(symbol: "gearshape.2", title: "No workflows found", message: "Add .github/workflows/*.yml, or pick a different runner.") }
                     lanSection
-                }.padding(18)
-            }.frame(minWidth: 420)
+                }.padding(16)
+            }
+            }
+        } detail: {
             VStack(spacing: 0) {
                 HStack { if ci.running { ProgressView().controlSize(.small) } else if let ok = ci.lastResult { Image(systemName: ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(ok ? .green : .red) }
                     Text(ci.running ? "Running…" : ci.lastResult == nil ? "Output" : ci.lastResult == true ? "Passed" : "Failed").font(.headline); Spacer()
@@ -81,7 +85,7 @@ struct CIView: View {
                             Text(l).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).id(i) } }.padding(10).frame(maxWidth: .infinity, alignment: .leading) }
                         .onChange(of: ci.log.totalAppended) { _, c in p.scrollTo(c - 1, anchor: .bottom) }
                 }.background(Color.black.opacity(0.25))
-            }.frame(minWidth: 320)
+            }
         }
         .task(id: model.current?.id) { ci.startDiscovery(); if let r = model.current { await ci.load(r) } }
     }

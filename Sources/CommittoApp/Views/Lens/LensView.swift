@@ -54,7 +54,9 @@ struct LensView: View {
 
     var body: some View {
         @Bindable var model = model
-        HSplitView {
+        ListDetailSplit(listMin: 380, listIdeal: 460, listMax: 640) {
+            VStack(spacing: 0) {
+            ColumnHeader(title: "Agent Lens", subtitle: "\(model.lens.filter(\.isLive).count) live · \(model.lens.count) total", symbol: Pane.lens.symbol)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     dispatchCard
@@ -64,12 +66,14 @@ struct LensView: View {
                     }
                     ForEach(model.lens) { item in WorkCard(item: item, selected: selected?.id == item.id).onTapGesture { selected = item } }
                 }.padding(16)
-            }.frame(minWidth: 460)
+            }
+            }
+        } detail: {
             Group {
                 if runModel.lines.isEmpty && selected == nil { EmptyState(symbol: "terminal", title: "Agent console", message: "Dispatch a task to watch tool calls stream in live.") }
                 else if !runModel.lines.isEmpty || runModel.running { console }
                 else if let s = selected { WorkDetail(item: s) }
-            }.frame(minWidth: 320)
+            }
         }
     }
 
