@@ -31,6 +31,7 @@ struct MainWindow: View {
         .sheet(item: $model.multiPick) { MultiPickSheet(request: $0) }
         .sheet(item: $model.mergeRequest) { MergeSheet(request: $0) }
         .sheet(item: $model.compareRequest) { CompareSheet(request: $0) }
+        .sheet(isPresented: $model.showRepoSetup) { RepoSetupSheet() }
         .sheet(item: $model.switchRequest) { SwitchSheet(request: $0) }
         .sheet(item: $model.tagSheet) { TagSheet(request: $0) }
         .sheet(item: $model.remoteSheet) { RemoteSheet(request: $0) }
@@ -396,6 +397,10 @@ struct CommandPalette: View {
         a += branchAndRemoteActions
         if model.current != nil {
             a.append(.init(title: "Compare branches…", symbol: "arrow.left.arrow.right") { $0.showCompare(afterDismiss: true) })
+            a.append(.init(title: "Identity & hooks…", symbol: "person.badge.key") { $0.showRepoSetup(afterDismiss: true) })
+            for p in model.profiles.profiles where p.id != model.currentProfile?.id {
+                a.append(.init(title: "Commit as \(p.label) here (\(p.email))", symbol: "person.crop.circle.badge.checkmark", key: "identity") { $0.applyProfile(p) })
+            }
             a += model.branches.filter { !$0.isRemote && !$0.isCurrent }.prefix(20).map { b in
                 PaletteAction(title: "Compare \(b.name) with \(model.status.branch)", symbol: "arrow.left.arrow.right") {
                     $0.showCompare(base: $0.status.branch, head: b.name, afterDismiss: true) }

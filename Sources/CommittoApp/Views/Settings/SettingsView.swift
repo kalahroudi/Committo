@@ -7,6 +7,7 @@ struct SettingsView: View {
         TabView {
             AccountsTab().tabItem { Label("Accounts", systemImage: "person.crop.circle") }
             SigningTab().tabItem { Label("Signing", systemImage: "checkmark.seal") }
+            IdentitiesTab().tabItem { Label("Identities", systemImage: "person.2.crop.square.stack") }
             AgentsTab().tabItem { Label("Agents", systemImage: "sparkles") }
             MCPTab().tabItem { Label("MCP", systemImage: "point.3.connected.trianglepath.dotted") }
             GeneralTab().tabItem { Label("General", systemImage: "gearshape") }

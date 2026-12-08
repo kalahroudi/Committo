@@ -21,11 +21,13 @@ public struct CommitOptions: Hashable, Sendable {
     public var target: Target?
     /// Drop `#` comment lines (`--cleanup=strip`), for messages started from a template.
     public var stripComments = false
+    /// `--no-verify`: skip the pre-commit and commit-msg hooks for this commit only.
+    public var skipHooks = false
 
     public init(amend: Bool = false, keepMessage: Bool = false, signoff: Bool = false, allowEmpty: Bool = false,
-                target: Target? = nil, stripComments: Bool = false) {
+                target: Target? = nil, stripComments: Bool = false, skipHooks: Bool = false) {
         self.amend = amend; self.keepMessage = keepMessage; self.signoff = signoff
-        self.allowEmpty = allowEmpty; self.target = target; self.stripComments = stripComments
+        self.allowEmpty = allowEmpty; self.target = target; self.stripComments = stripComments; self.skipHooks = skipHooks
     }
 
     /// Whether a message must be typed: fixup commits and keep-message amends make their own.
@@ -67,6 +69,7 @@ extension GitRepository {
         case nil: break
         }
         if options.stripComments { a.append("--cleanup=strip") }
+        if options.skipHooks { a.append("--no-verify") }
         let useMessage = hasMessage && !(options.amend && options.keepMessage)
         if useMessage {
             try await git(a + ["-F", "-"], stdin: message)
