@@ -143,7 +143,9 @@ final class GitFlowDiffToolTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: old, encoding: .utf8), "one\ntwo\nthree\n")
         XCTAssertEqual(try String(contentsOf: new, encoding: .utf8), "one\nTWO\nthree\n")
         XCTAssertEqual(old.lastPathComponent, "a.txt", "named after the file so tools pick the right syntax")
-        XCTAssertFalse(FileManager.default.isWritableFile(atPath: old.path), "the old side is read-only")
+        // Check the mode bits: root (Linux CI containers) can write any file, so isWritableFile says nothing there.
+        let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: old.path)[.posixPermissions] as? Int)
+        XCTAssertEqual(mode & 0o222, 0, "the old side is read-only")
 
         // A custom template gets the paths as variables; spaces and quotes in names are safe.
         let out = root.appendingPathComponent("out dir")
