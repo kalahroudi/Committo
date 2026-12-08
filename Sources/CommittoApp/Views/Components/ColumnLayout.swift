@@ -5,21 +5,73 @@ import CommittoCore
 // The window is three columns: the navigation sidebar (collapsible, `MainWindow`), the references of the
 // current pane (commits, files, branches, runs…) and the details of what is selected there.
 
-/// Columns two and three. The list keeps a width the user can drag; the details take the rest.
+/// Columns two and three. The list keeps the width the user drags it to, remembered per pane
+/// (`listWidth.<key>`); double-click the divider to go back to the default. The details take the rest.
 struct ListDetailSplit<ListContent: View, Detail: View>: View {
-    var listMin: CGFloat = 280, listIdeal: CGFloat = 360, listMax: CGFloat = 560
-    @ViewBuilder var list: ListContent
-    @ViewBuilder var detail: Detail
+    let listMin: CGFloat, listIdeal: CGFloat, listMax: CGFloat
+    let list: ListContent
+    let detail: Detail
+    static var detailMin: CGFloat { 420 }
+
+    @AppStorage private var saved: Double
+    /// Width while dragging; written to `saved` when the drag ends.
+    @State private var live: CGFloat?
+    @State private var dragStart: CGFloat?
+    @State private var hoverDivider = false
+
+    init(key: String, listMin: CGFloat = 280, listIdeal: CGFloat = 360, listMax: CGFloat = 560,
+         @ViewBuilder list: () -> ListContent, @ViewBuilder detail: () -> Detail) {
+        self.listMin = listMin; self.listIdeal = listIdeal; self.listMax = listMax
+        self.list = list(); self.detail = detail()
+        _saved = AppStorage(wrappedValue: Double(listIdeal), "listWidth.\(key)")
+    }
+
+    func clamp(_ w: CGFloat, in total: CGFloat) -> CGFloat {
+        let upper = max(listMin, min(listMax, total - Self.detailMin))
+        return min(max(w, listMin), upper)
+    }
 
     var body: some View {
-        HSplitView {
-            list
-                .frame(minWidth: listMin, idealWidth: listIdeal, maxWidth: listMax, maxHeight: .infinity)
-                .background(Color(nsColor: .controlBackgroundColor))
-            detail
-                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .textBackgroundColor))
+        GeometryReader { g in
+            let width = clamp(live ?? CGFloat(saved), in: g.size.width)
+            HStack(spacing: 0) {
+                list
+                    .frame(width: width)
+                    .frame(maxHeight: .infinity)
+                    .background(Color(nsColor: .controlBackgroundColor))
+                divider(width: width, total: g.size.width)
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .textBackgroundColor))
+            }
         }
+    }
+
+    func divider(width: CGFloat, total: CGFloat) -> some View {
+        Rectangle()
+            .fill(hoverDivider || dragStart != nil ? Theme.accent.opacity(0.6) : Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .frame(maxHeight: .infinity)
+            .overlay {
+                // A wider, invisible grab area centred on the line.
+                Color.clear.frame(width: 9).contentShape(Rectangle())
+                    .onHover { inside in
+                        hoverDivider = inside
+                        if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                    }
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { v in
+                            if dragStart == nil { dragStart = width }
+                            live = clamp((dragStart ?? width) + v.translation.width, in: total)
+                        }
+                        .onEnded { _ in
+                            if let live { saved = Double(live) }
+                            live = nil; dragStart = nil
+                        })
+                    .onTapGesture(count: 2) { withAnimation(.snappy(duration: 0.2)) { saved = Double(listIdeal) } }
+                    .help("Drag to resize; double-click for the default width")
+            }
+            .zIndex(1)
     }
 }
 

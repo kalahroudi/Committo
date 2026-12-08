@@ -9,7 +9,7 @@ struct ChangesView: View {
     @State private var confirmDiscard: FileChange?
 
     var body: some View {
-        ListDetailSplit(listMin: 300, listIdeal: 360, listMax: 520) {
+        ListDetailSplit(key: "changes", listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Changes", subtitle: changesSubtitle, symbol: Pane.changes.symbol) {
                     if !model.status.isClean {

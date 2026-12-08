@@ -22,7 +22,7 @@ struct BranchesView: View {
     func matches(_ b: Branch) -> Bool { filter.isEmpty || b.name.localizedCaseInsensitiveContains(filter) }
 
     var body: some View {
-        ListDetailSplit(listMin: 300, listIdeal: 360, listMax: 520) {
+        ListDetailSplit(key: "branches", listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Branches", subtitle: "\(model.branches.filter { !$0.isRemote }.count) local · \(model.stashes.count) stashes", symbol: Pane.branches.symbol) {
                     ActionButton(title: "New Branch", symbol: "plus", key: "create-branch", help: "New branch from the current commit (⇧⌘B)", showTitle: false) { prompt = .newBranch }
@@ -231,7 +231,7 @@ struct ReflogView: View {
     var entry: ReflogEntry? { model.reflog.first { $0.id == selected } }
 
     var body: some View {
-        ListDetailSplit(listMin: 300, listIdeal: 380, listMax: 560) {
+        ListDetailSplit(key: "reflog", listMin: 300, listIdeal: 380, listMax: 560) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Time Machine", subtitle: "\(model.reflog.count) places HEAD has been", symbol: Pane.reflog.symbol)
                 FileSnapshotsStrip()

@@ -46,7 +46,7 @@ struct CIView: View {
     @State private var ci = CIModel()
 
     var body: some View {
-        ListDetailSplit(listMin: 360, listIdeal: 440, listMax: 620) {
+        ListDetailSplit(key: "ci", listMin: 360, listIdeal: 440, listMax: 620) {
             VStack(spacing: 0) {
             ColumnHeader(title: "CI Runners", subtitle: "\(ci.workflows.count) workflow job\(ci.workflows.count == 1 ? "" : "s")", symbol: Pane.ci.symbol) {
                 Picker("Runner", selection: $ci.selectedRunner) {

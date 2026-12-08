@@ -54,7 +54,7 @@ struct LensView: View {
 
     var body: some View {
         @Bindable var model = model
-        ListDetailSplit(listMin: 380, listIdeal: 460, listMax: 640) {
+        ListDetailSplit(key: "lens", listMin: 380, listIdeal: 460, listMax: 640) {
             VStack(spacing: 0) {
             ColumnHeader(title: "Agent Lens", subtitle: "\(model.lens.filter(\.isLive).count) live · \(model.lens.count) total", symbol: Pane.lens.symbol)
             ScrollView {

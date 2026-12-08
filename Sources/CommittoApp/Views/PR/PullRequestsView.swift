@@ -11,7 +11,7 @@ struct PullRequestsView: View {
     @State private var provider: HostingProvider?
 
     var body: some View {
-        ListDetailSplit(listMin: 300, listIdeal: 360, listMax: 520) {
+        ListDetailSplit(key: "pulls", listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Pull Requests", subtitle: slug.map { "\($0) · \(prs.count) open" }, symbol: Pane.pulls.symbol) {
                     if loading { ProgressView().controlSize(.small) }

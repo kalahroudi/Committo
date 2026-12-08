@@ -38,7 +38,7 @@ struct HistoryView: View {
     var laneWidth: CGFloat { CGFloat(min(max(history.maxLanes, 1), 12)) * 16 + 12 }
 
     var body: some View {
-        ListDetailSplit(listIdeal: 420, listMax: 640) {
+        ListDetailSplit(key: "history", listIdeal: 420, listMax: 640) {
             VStack(spacing: 0) {
                 filterBar
                 list

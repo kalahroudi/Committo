@@ -11,7 +11,7 @@ struct SecurityView: View {
     var shown: Finding? { findings.first { $0.id == selected } }
 
     var body: some View {
-        ListDetailSplit(listMin: 320, listIdeal: 400, listMax: 580) {
+        ListDetailSplit(key: "security", listMin: 320, listIdeal: 400, listMax: 580) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Security", subtitle: scanned ? "\(findings.count) finding\(findings.count == 1 ? "" : "s") in uncommitted changes" : "Scanning…", symbol: Pane.security.symbol) {
                     if scanning { ProgressView().controlSize(.small) }
