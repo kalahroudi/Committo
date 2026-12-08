@@ -21,6 +21,8 @@ struct CommitComposerView: View {
     @State private var keepMessage = false
     @State private var allowEmpty = false
     @State private var signoff = false
+    /// `--no-verify` for the next commit only.
+    @State private var skipHooks = false
     @State private var generating = false
     /// The message was started from a template with `#` lines, so commit with `--cleanup=strip`.
     @State private var fromCommentTemplate = false
@@ -39,7 +41,8 @@ struct CommitComposerView: View {
     var target: ComposerTarget? { model.composerTarget }
     var options: CommitOptions {
         CommitOptions(amend: amend && target == nil, keepMessage: keepMessage, signoff: signoff, allowEmpty: allowEmpty,
-                      target: target?.option, stripComments: fromCommentTemplate)
+                      target: target?.option, stripComments: fromCommentTemplate,
+                      skipHooks: skipHooks && !(model.hooksInfo?.commitHooks.isEmpty ?? true))
     }
     var isBlank: Bool { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || message == pristineTemplate }
     var check: CommitMessageCheck { CommitMessage.check(message) }
@@ -114,13 +117,16 @@ struct CommitComposerView: View {
                 Toggle("Amend last commit", isOn: $amend).disabled(target != nil)
                 if amend { Toggle("Keep its message", isOn: $keepMessage) }
                 Toggle("Allow empty commit", isOn: $allowEmpty)
+                if let hooks = model.hooksInfo?.commitHooks, !hooks.isEmpty {
+                    Toggle("Skip hooks this time (\(hooks.map(\.name).joined(separator: ", ")))", isOn: $skipHooks)
+                }
                 Divider()
                 Menu("Fixup commit for…") { targetItems(squash: false) }
                 Menu("Squash commit for…") { targetItems(squash: true) }
                 if target != nil { Button("No fixup / squash", systemImage: "xmark") { model.composerTarget = nil } }
-            } label: { ToolIcon(symbol: "slider.horizontal.3", active: amend || allowEmpty || target != nil) }
+            } label: { ToolIcon(symbol: "slider.horizontal.3", active: amend || allowEmpty || target != nil || options.skipHooks) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 26, height: 26).contentShape(Rectangle())
-            .help("Commit options: amend, empty, fixup / squash")
+            .help("Commit options: amend, empty, skip hooks, fixup / squash")
 
             Spacer()
             lengthHint
@@ -186,6 +192,11 @@ struct CommitComposerView: View {
 
     var footer: some View {
         HStack {
+            IdentityChip()
+            if options.skipHooks {
+                Label("Hooks skipped", systemImage: "forward.end").font(.caption).foregroundStyle(.orange)
+                    .help("This commit runs with --no-verify. Turn it off in Commit options.")
+            }
             if let hint = check.hints.first(where: { $0.level == .warning }) {
                 Text(hint.text).font(.caption).foregroundStyle(.orange).lineLimit(1).truncationMode(.tail).help(hint.text)
             }
@@ -206,6 +217,7 @@ struct CommitComposerView: View {
     var commitHelp: String {
         var parts = ["Commit staged changes (⌘↩)"]
         if signoff { parts.append("with Signed-off-by") }
+        if options.skipHooks { parts.append("without running hooks") }
         if let t = target { parts = ["\(t.verb) commit for \(t.shortHash), folded in by rebase --autosquash (⌘↩)"] }
         return parts.joined(separator: " ")
     }
@@ -239,7 +251,7 @@ struct CommitComposerView: View {
         model.perform(label, key: "commit", success: done, onSuccess: {
             if keep && !(opts.amend && opts.keepMessage) { store.record(remembered, for: url, failed: false) }
             if message == m { message = ""; fromCommentTemplate = false; prefillGitTemplate() }
-            amend = false; keepMessage = false; allowEmpty = false; model.composerTarget = nil
+            amend = false; keepMessage = false; allowEmpty = false; skipHooks = false; model.composerTarget = nil
             reloadHistory()
         }) { try await $0.commit(m, options: opts) }
         reloadHistory()

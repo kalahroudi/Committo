@@ -15,6 +15,7 @@ struct PushSheet: View {
     @State private var remoteBranches: [String] = []
     @State private var localBranch = ""
     @State private var setUpstream = true
+    @State private var skipHooks = false
     @State private var tags = false
     @State private var lease = false
     /// SHA from the request (e.g. the remote tip before a rebase). Cleared by "Use the remote as it is now".
@@ -87,6 +88,10 @@ struct PushSheet: View {
                     Toggle("Push all tags", isOn: $tags)
                     Toggle("Force with lease", isOn: $lease)
                         .help("Replace the remote branch, but only if it is still where it was when checked here. Never a plain --force.")
+                    if model.hooksInfo?.pushHooks.isEmpty == false {
+                        Toggle("Skip the pre-push hook this time", isOn: $skipHooks)
+                            .help("git push --no-verify: the repository's pre-push hook does not run for this push")
+                    }
                 }
             }
         }
@@ -192,6 +197,6 @@ struct PushSheet: View {
         // The lease names the tip shown above (or "" = the branch must still not exist). Never a bare --force.
         let leaseOn: String? = lease ? (p.remoteHead ?? "") : nil
         dismiss()
-        model.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn)
+        model.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn, skipHooks: skipHooks)
     }
 }

@@ -21,7 +21,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
   - Fork and sync with upstream.
 - **Everyday work:**
   - Line and hunk staging, discard with confirmation.
-  - Commit composer: templates, co-author picker, signoff, message history (↑ recalls, failed attempts kept), 50/72 hints, fixup/squash for autosquash, empty commit, amend keeping the message.
+  - Commit composer: templates, co-author picker, signoff, message history (↑ recalls, failed attempts kept), 50/72 hints, fixup/squash for autosquash, empty commit, amend keeping the message, skip hooks once.
+  - Who commits: identity profiles applied per repository (suggested by remote or folder), shown under the message; signing with an SSH key file, 1Password or GPG; hooks view.
   - History paging and filters: branch, author, path, message/hash, content (`-S` / `-G`); filters remembered per repository.
   - Side-by-side or unified diffs, image diffs (side by side, swipe, onion skin), compare two branches.
   - File history (follows renames) and blame.
@@ -63,7 +64,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Add existing folder / init | ✅ | — | — |
 | Status, stage, discard | ✅ incl. line/hunk staging | Folder tree view | P1 |
 | Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
-| Signing | 🟡 SSH | GPG and 1Password | P1 |
+| Signing | ✅ SSH key file, 1Password (op-ssh-sign), GPG; diagnosis, public key upload to GitHub/GitLab (SSH and GPG) | — | — |
 | Fetch / pull / push | ✅ incl. lease, pull strategies | Push several branches at once | P2 |
 | History graph | ✅ paging and filters, content search (`-S` text / `-G` regex), filters remembered per repo | — | — |
 | Commit details / diff | ✅ unified or side-by-side (changed span highlighted), image diff with side by side / swipe / onion skin, compare two branches (commits each lacks, files, merge from there) | Word-level diff across wrapped lines | P2 |
@@ -83,7 +84,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Pull requests | 🟡 GitHub/GitLab list and review | Create PR from branch, merge, Bitbucket (M3) | P1 |
 | Working-copy extras | ✅ clean with a dry-run checklist and sizes (untracked / ignored / folders), rename/move/delete, restore a file from a commit (in place or as a new file); snapshots first, Undo and Time Machine restore | — | — |
 | External diff/merge tools | 🟡 merge tool for conflicts | Diff-tool setting, open any file in it | P2 |
-| Identities / config | 🟡 signing tab | Per-repo identity profiles, hooks view | P1 |
+| Identities / config | ✅ identity profiles (name, email, signing) applied per repository, suggested by remote or folder; hooks view with turn off/on and skip once for a commit or push | Config aliases | P2 |
 | Git-flow | ❌ | Branch naming presets | P2 |
 | Patches | 🟡 copy commit as patch | Apply a patch file | P2 |
 | Bisect | ❌ | Guided bisect | P2 |
@@ -98,7 +99,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 5. ~~**Working-copy extras** (P1)~~: done (`WorkingCopy.swift`; `CleanSheet`, `FileActionSheet`, `RestoreFileSheet`, `MultiPickSheet`). Clean with dry run, rename/move/delete, restore a file from a commit, multi-commit cherry-pick/revert.
 6. ~~**Submodules and LFS screens** (P1)~~: done. Submodules and Git LFS sections in Branches (`Submodules.swift`, `LFS.swift`, `Views/Submodules/SubmodulesLFSView.swift`), LFS size prompt and install offer after clone.
 7. ~~**Diff upgrades** (P1)~~: done (`DiffUpgrades.swift`, `Views/Components/DiffUpgradeViews.swift`, `CompareSheet`). Side-by-side layout with changed-span highlight (one switch for every diff), image diff (side by side, swipe, onion skin), compare two branches (since fork point or tip to tip), content search (`-S` / `-G`) in History, History filters remembered per repository.
-8. **GPG / 1Password signing and identity profiles** (P1).
+8. ~~**GPG / 1Password signing and identity profiles** (P1)~~: done (`Signing.swift`, `Identity.swift`, `Hooks.swift`; Settings → Signing and Identities, `RepoSetupSheet`). GPG and 1Password signing, per-repository identity profiles with suggestions, hooks view (turn off/on, skip once for a commit or push).
 9. **P2 polish:**
    - Repo groups and pinning, multiple windows.
    - Worktree add/remove.

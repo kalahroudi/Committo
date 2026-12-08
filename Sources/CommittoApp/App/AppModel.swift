@@ -93,6 +93,15 @@ final class AppModel {
     var composerTarget: ComposerTarget?
     /// Top-level submodules of the current repository (`AppModel+SubmodulesLFS.swift`).
     var submodules: [Submodule] = []
+    /// Who commits here and where it comes from; hooks git would run. Loaded with the slower data on refresh.
+    var identity: RepoIdentity?
+    var hooksInfo: HooksInfo?
+    /// Saved identity profiles (Settings → Identities), applied per repository.
+    var profiles = IdentityProfiles(data: UserDefaults.standard.data(forKey: "identityProfiles")) {
+        didSet { UserDefaults.standard.set(profiles.encoded(), forKey: "identityProfiles") }
+    }
+    /// Shows the Identity & Hooks sheet for the current repository.
+    var showRepoSetup = false
     /// Git LFS patterns, files and setup; nil until read.
     var lfs: LFSOverview?
     /// Locks from the LFS server, loaded on request (a network call); nil until loaded.
@@ -135,7 +144,7 @@ final class AppModel {
             current = GitRepository(url: url)
             history.reset(for: current)
             status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
-            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil
+            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil; identity = nil; hooksInfo = nil
             signatures = [:]; lastFetch = nil; loading = true; fileHistory = nil; selectedFile = nil
         }
         if show { openMainWindow?(); closePopover?() }
@@ -183,11 +192,15 @@ final class AppModel {
         async let dh = r.detachedHead()
         async let sm = try? r.submoduleList()
         async let lf = r.lfsOverview()
+        async let idn = r.identity()
+        async let hk = try? r.hooks()
         let (_, s2, t, w, rf) = await (log, sh, tg, wt, rl)
         let (rms, det, sms, lfo) = await (rm, dh, sm, lf)
+        let (ident, hooks) = await (idn, hk)
         guard current?.url == r.url else { return }
         stashes = s2 ?? []; tags = t ?? []; worktrees = w ?? []; reflog = rf ?? []
         remotes = rms ?? []; detached = det; submodules = sms ?? []; lfs = lfo
+        identity = ident; hooksInfo = hooks
         loading = false
 
         let scanned = await AgentLens.scan(r)
@@ -259,10 +272,10 @@ final class AppModel {
     }
 
     /// Push with explicit options from the push sheet. `leaseOn` non-nil = force-with-lease on that SHA ("" = must not exist).
-    func push(remote: String, branch: String, setUpstream: Bool, tags: Bool, leaseOn: String?) {
+    func push(remote: String, branch: String, setUpstream: Bool, tags: Bool, leaseOn: String?, skipHooks: Bool = false) {
         let dest = "\(remote)/\(branch)"
         perform(leaseOn == nil ? "Pushing to \(dest)" : "Pushing to \(dest) with lease", key: "push", cancellable: true) { [weak self] r in
-            let backup = try await r.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn)
+            let backup = try await r.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn, skipHooks: skipHooks)
             await MainActor.run {
                 self?.ops.post(Notice(kind: .success, title: leaseOn == nil ? "Pushed to \(dest)" : "Replaced \(dest) (with lease)",
                                       details: backup.map { "The previous remote tip is kept as \($0) (Time Machine can restore it)." }))

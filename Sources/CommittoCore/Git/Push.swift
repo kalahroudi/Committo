@@ -129,10 +129,11 @@ extension GitRepository {
     ///   succeeds only while the remote branch is still exactly at that SHA; "" means the branch must not exist yet.
     ///   There is deliberately no plain `--force`.
     /// - backup: before a lease push, keep the remote tip being replaced as `refs/committo/backup/…` so it can be restored.
+    /// - skipHooks: `--no-verify`, so the pre-push hook does not run for this push.
     /// Returns the backup ref, if one was written.
     @discardableResult
     public func push(remote: String = "origin", branch: String? = nil, localBranch: String? = nil, setUpstream: Bool = false,
-                     tags: Bool = false, leaseOn: String? = nil, backup: Bool = true) async throws -> String? {
+                     tags: Bool = false, leaseOn: String? = nil, backup: Bool = true, skipHooks: Bool = false) async throws -> String? {
         let local = try await resolveLocalBranch(localBranch)
         let target = (branch?.isEmpty == false ? branch : nil) ?? local
         var a = ["push"]
@@ -148,6 +149,7 @@ extension GitRepository {
         }
         if setUpstream { a.append("--set-upstream") }
         if tags { a.append("--tags") }
+        if skipHooks { a.append("--no-verify") }
         a += [remote, "refs/heads/\(local):refs/heads/\(target)"]
         do { try await git(a) } catch {
             if let backupRef { _ = try? await git(["update-ref", "-d", backupRef]) }   // nothing was replaced
