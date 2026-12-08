@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**72 operations.** In the app: 49 done, 10 partly, 13 not yet. Engine (`CommittoCore`): 51 done, 9 basic, 12 not started. Mock: 34 shown, 8 partly, 30 not yet. *App* = reachable from a screen or ⌘K today.
+**72 operations.** In the app: 51 done, 9 partly, 12 not yet. Engine (`CommittoCore`): 54 done, 7 basic, 11 not started. Mock: 34 shown, 8 partly, 30 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -20,7 +20,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Working copy | Ignore file or pattern | Changes menu | W | edit .gitignore | `ignore_add` | yes | yes | yes |
 | Working copy | Rename, move, delete tracked file | Changes menu | W | undo | `file_move / file_delete` | no | yes | yes |
 | Working copy | Restore file from a commit | History menu | W | snapshot restore | `file_restore` | no | yes | yes |
-| Working copy | Create and apply patch | Changes / History | W | reverse patch | `patch_create / patch_apply` | no | partial | partial |
+| Working copy | Create and apply patch | History → Patch, ⌘K Apply patch | W | reverse patch | `patch_create / patch_apply` | no | yes | yes |
 | Stash | Push, apply, pop, drop | Branches | W / D (drop) | drop kept 30 days | `stash_*` | yes | yes | yes |
 | Stash | Stash to branch, show diff | Branches | W | none needed | `stash_branch / stash_show` | no | yes | yes |
 | Commit | Commit (template, co-authors, signoff, sign, empty) | Changes | W | Undo | `commit` | yes | yes | yes |
@@ -60,14 +60,14 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Inspect | Side-by-side and image diff (side by side, swipe, onion skin) | Changes / History / Compare | R | n/a | `diff` (layout) | no | yes | yes |
 | Inspect | Compare two branches: commits each lacks, files since the fork point or tip to tip | Compare sheet (Branches, History, ⌘K) | R | n/a | `compare` | no | yes | yes |
 | Inspect | Range-diff (compare before and after a rebase) | PR / Rebase | R | n/a | `range_diff` | no | no | no |
-| Inspect | Bisect, guided, optionally with an agent test | History | W | bisect reset | `bisect_*` | no | no | no |
+| Inspect | Bisect, guided, optionally with an agent test | History → Bisect, bisect banner | W | bisect reset | `bisect_*` | no | yes | partial |
 | Inspect | Stats, contributors, describe | Insights | R | n/a | `stats` | yes | yes | yes |
 | Tags | Create: lightweight, annotated, signed | Tag sheet | W | delete | `tag_create` | yes | yes | yes |
 | Tags | Push, delete, move | Branches → Tags | D | restore 30 days | `tag_push / tag_delete / tag_move` | yes | yes | yes |
 | Extras | Submodules: add, update, sync, remove | Branches → Submodules | W | reverse | `submodule_*` | partial | partial | partial |
 | Extras | Submodule list: URL, recorded vs checked-out commit, dirty or uninitialised, open in Committo, reveal in Finder | Branches → Submodules | R | n/a | `submodule_list` | no | yes | yes |
 | Extras | Initialise submodules in an existing clone; keep them in step on pull and switch | Branches → Submodules | W | deinit | `submodule_init` | no | partial | partial |
-| Extras | Worktrees: add, remove, lock, prune | Branches | W | re-add | `worktree_*` | yes | partial | partial |
+| Extras | Worktrees: add, remove, lock, prune | Branches → Worktrees | W | re-add | `worktree_*` | yes | yes | yes |
 | Extras | LFS: track, pull, lock | Branches → Git LFS | W | untrack | `lfs_*` | partial | yes | yes |
 | Extras | LFS in an existing repo: fetch missing files, prune old ones, list locks | Branches → Git LFS | W | refetch | `lfs_fetch` / `lfs_prune` | no | partial | partial |
 | Extras | Sparse checkout, partial clone | Clone sheet | W | reset sparse set | `sparse_*` | no | no | no |

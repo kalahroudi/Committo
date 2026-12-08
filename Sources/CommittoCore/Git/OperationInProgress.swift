@@ -3,12 +3,14 @@ import Foundation
 /// A multi-step git operation that stopped half way (usually on a conflict) and is waiting for the user.
 public enum OperationInProgress: String, Sendable, Equatable {
     case merge, rebase, cherryPick, revert
+    /// `git am` stopped on a patch that didn't apply.
+    case applyPatches
 
     public var title: String {
-        switch self { case .merge: "Merge"; case .rebase: "Rebase"; case .cherryPick: "Cherry-pick"; case .revert: "Revert" }
+        switch self { case .merge: "Merge"; case .rebase: "Rebase"; case .cherryPick: "Cherry-pick"; case .revert: "Revert"; case .applyPatches: "Apply patches" }
     }
     var verb: String {
-        switch self { case .merge: "merge"; case .rebase: "rebase"; case .cherryPick: "cherry-pick"; case .revert: "revert" }
+        switch self { case .merge: "merge"; case .rebase: "rebase"; case .cherryPick: "cherry-pick"; case .revert: "revert"; case .applyPatches: "am" }
     }
     /// Merge has no `--skip`.
     public var canSkip: Bool { self != .merge }
@@ -20,6 +22,8 @@ extension GitRepository {
     /// What is in progress, if anything. Rebase is checked first: a rebase can leave CHERRY_PICK_HEAD behind.
     public func operationInProgress() async -> OperationInProgress? {
         let fm = FileManager.default
+        // `git am` uses rebase-apply too; its "applying" marker tells them apart.
+        if let p = try? await gitPath("rebase-apply/applying"), fm.fileExists(atPath: p.path) { return .applyPatches }
         for (name, op) in [("rebase-merge", OperationInProgress.rebase), ("rebase-apply", .rebase), ("MERGE_HEAD", .merge),
                            ("CHERRY_PICK_HEAD", .cherryPick), ("REVERT_HEAD", .revert)] {
             if let p = try? await gitPath(name), fm.fileExists(atPath: p.path) { return op }

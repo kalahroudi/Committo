@@ -135,18 +135,7 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
             let f = $0.components(separatedBy: GitParse.us); return f.count == 3 ? Tag(name: f[0], hash: f[1], date: Date(timeIntervalSince1970: TimeInterval(f[2]) ?? 0)) : nil }
     }
     public func worktrees() async throws -> [Worktree] {
-        let out = try await git(["worktree", "list", "--porcelain"])
-        var result: [Worktree] = []
-        for block in out.components(separatedBy: "\n\n") where !block.isEmpty {
-            var path = "", head = "", branch: String?
-            for l in block.split(separator: "\n") {
-                if l.hasPrefix("worktree ") { path = String(l.dropFirst(9)) }
-                else if l.hasPrefix("HEAD ") { head = String(l.dropFirst(5)) }
-                else if l.hasPrefix("branch ") { branch = String(l.dropFirst(7)).replacingOccurrences(of: "refs/heads/", with: "") }
-            }
-            result.append(Worktree(path: path, head: head, branch: branch, isMain: result.isEmpty))
-        }
-        return result
+        WorktreeParser.parse(try await git(["worktree", "list", "--porcelain"]))
     }
     public func reflog(limit: Int = 100) async throws -> [ReflogEntry] {
         try await git(["reflog", "-n", "\(limit)", "--format=%gd%x1f%H%x1f%gs%x1f%ct"]).split(separator: "\n").compactMap {
@@ -221,10 +210,6 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
     public func tag(_ name: String, at ref: String = "HEAD", message: String? = nil) async throws {
         try await git(message.map { ["tag", "-a", name, "-m", $0, ref] } ?? ["tag", name, ref])
     }
-    public func addWorktree(path: String, branch: String, createBranch: Bool = true) async throws {
-        try await git(createBranch ? ["worktree", "add", "-b", branch, path] : ["worktree", "add", path, branch])
-    }
-    public func removeWorktree(_ path: String) async throws { try await git(["worktree", "remove", "--force", path]) }
     public func updateSubmodules() async throws { try await git(["submodule", "update", "--init", "--recursive"]) }
     public func exportPatch(_ hash: String) async throws -> String { try await git(["format-patch", "-1", "--stdout", hash]) }
     public func abortOperation() async throws {

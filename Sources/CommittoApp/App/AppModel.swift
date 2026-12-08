@@ -93,6 +93,11 @@ final class AppModel {
     var composerTarget: ComposerTarget?
     /// Top-level submodules of the current repository (`AppModel+SubmodulesLFS.swift`).
     var submodules: [Submodule] = []
+    /// A running `git bisect`, read on every refresh (it decides the banner).
+    var bisect: BisectState?
+    var showAddWorktree = false
+    var patchRequest: PatchRequest?
+    var bisectStart: BisectStartRequest?
     /// Git LFS patterns, files and setup; nil until read.
     var lfs: LFSOverview?
     /// Locks from the LFS server, loaded on request (a network call); nil until loaded.
@@ -135,7 +140,7 @@ final class AppModel {
             current = GitRepository(url: url)
             history.reset(for: current)
             status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
-            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil
+            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil; bisect = nil
             signatures = [:]; lastFetch = nil; loading = true; fileHistory = nil; selectedFile = nil
         }
         if show { openMainWindow?(); closePopover?() }
@@ -165,10 +170,11 @@ final class AppModel {
         async let st = try? r.status()
         async let br = try? r.branches()
         async let op = r.operationInProgress()
-        let (s, b, o) = await (st, br, op)
+        async let bs = r.bisectState()
+        let (s, b, o, bisecting) = await (st, br, op, bs)
         guard current?.url == r.url else { return }
         if let s { status = s }
-        branches = b ?? branches; inProgress = o
+        branches = b ?? branches; inProgress = o; bisect = bisecting
         resolvedConflicts = o == nil ? [] : await r.undoableResolutions()
         statusVersion &+= 1
         // A remembered History scope whose branch is gone (deleted, renamed) falls back to all branches.

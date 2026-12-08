@@ -235,7 +235,19 @@ struct HistoryView: View {
             Button("Squash commit in the commit composer…", systemImage: "square.stack") { composeFor(c, squash: true) }
         }.help(model.status.stagedTotal == 0 ? "Stage the changes that belong in this commit first" : "Make a commit that rebase --autosquash folds into this one")
         Button("Interactive rebase from here…", systemImage: "list.number") { rebaseBase = c }.disabled(model.inProgress != nil || !model.status.isClean)
-        Button("Copy as patch", systemImage: "doc.plaintext") { model.perform("Exporting patch", key: "patch:\(c.hash)", success: "Patch copied") { r in let p = try await r.exportPatch(c.hash); await MainActor.run { model.copyToPasteboard(p) } } }
+        Menu("Patch", systemImage: "doc.plaintext") {
+            Button("Copy as patch", systemImage: "doc.on.doc") { model.perform("Exporting patch", key: "patch:\(c.hash)", success: "Patch copied") { r in let p = try await r.exportPatch(c.hash); await MainActor.run { model.copyToPasteboard(p) } } }
+            Button("Save as patch file…", systemImage: "square.and.arrow.down") { model.savePatches([c.hash]) }
+            Button("Save patches from here to \(model.status.branch)…", systemImage: "square.and.arrow.down.on.square") { model.savePatches(since: c.hash) }
+        }
+        Menu("Bisect", systemImage: "scope") {
+            if model.bisect == nil {
+                Button("Start bisect: this commit works", systemImage: "checkmark.circle") { model.showBisectStart(good: c.hash) }
+            } else {
+                Button("Mark this commit good", systemImage: "checkmark.circle") { model.markBisect(.good, commit: c.hash) }
+                Button("Mark this commit bad", systemImage: "xmark.octagon") { model.markBisect(.bad, commit: c.hash) }
+            }
+        }.disabled(model.inProgress != nil)
         Divider()
         Button("Reset \(model.status.branch) to here…", role: .destructive) { resetTarget = c }
     }

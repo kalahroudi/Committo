@@ -58,7 +58,25 @@ public struct Branch: Identifiable, Hashable, Sendable {
 }
 
 public struct Tag: Identifiable, Hashable, Sendable { public var id: String { name }; public let name: String; public let hash: String; public let date: Date }
-public struct Worktree: Identifiable, Hashable, Sendable { public var id: String { path }; public let path: String; public let head: String; public let branch: String?; public let isMain: Bool }
+public struct Worktree: Identifiable, Hashable, Sendable {
+    public var id: String { path }
+    public let path: String
+    public let head: String
+    public let branch: String?
+    public let isMain: Bool
+    /// `git worktree lock`: kept from `prune` and `remove` (for worktrees on removable drives, say).
+    public var isLocked = false
+    public var lockReason: String?
+    /// Its folder is gone, so `git worktree prune` will drop it.
+    public var prunableReason: String?
+    public var isBare = false
+    public var isDetached: Bool { branch == nil && !isBare }
+    public init(path: String, head: String, branch: String?, isMain: Bool, isLocked: Bool = false, lockReason: String? = nil,
+                prunableReason: String? = nil, isBare: Bool = false) {
+        self.path = path; self.head = head; self.branch = branch; self.isMain = isMain
+        self.isLocked = isLocked; self.lockReason = lockReason; self.prunableReason = prunableReason; self.isBare = isBare
+    }
+}
 public struct ReflogEntry: Identifiable, Hashable, Sendable { public var id: String { selector }; public let selector: String; public let hash: String; public let message: String; public let date: Date }
 
 public struct DiffLine: Identifiable, Hashable, Sendable {
