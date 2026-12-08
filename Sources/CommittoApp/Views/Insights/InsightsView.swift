@@ -9,9 +9,10 @@ struct InsightsView: View {
     @State private var hot: [(path: String, changes: Int)] = []
 
     var body: some View {
+        VStack(spacing: 0) {
+        ColumnHeader(title: "Insights", subtitle: model.current?.name, symbol: Pane.insights.symbol)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Insights").font(.title2.bold())
                 Card { VStack(alignment: .leading) { Text("Activity · last year").font(.headline); Heatmap(counts: days) } }
                 HStack(alignment: .top, spacing: 16) {
                     Card { VStack(alignment: .leading) { Text("Contributors").font(.headline)
@@ -22,6 +23,7 @@ struct InsightsView: View {
                             .frame(height: 220) } }
                 }
             }.padding(18)
+        }
         }.task(id: model.current?.id) {
             guard let r = model.current else { return }
             days = (try? await r.commitCountsByDay()) ?? [:]; people = (try? await r.contributors()) ?? []; hot = (try? await r.hotspots()) ?? []
