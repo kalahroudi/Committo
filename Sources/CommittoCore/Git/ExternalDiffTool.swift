@@ -72,10 +72,10 @@ extension GitRepository {
         let (oldSource, newSource) = ImageDiff.sources(for: diff, in: place)
         let dir = root.appendingPathComponent("committo-diff-\(UUID().uuidString.prefix(8))")
         let name = (diff.path as NSString).lastPathComponent
-        let oldName = ((diff.oldPath ?? diff.path) as NSString).lastPathComponent
+        let oldName = (diff.oldPath as NSString).lastPathComponent
         let old = dir.appendingPathComponent("old").appendingPathComponent(oldName)
         let new = dir.appendingPathComponent("new").appendingPathComponent(name)
-        for (url, source, path) in [(old, oldSource, diff.oldPath ?? diff.path), (new, newSource, diff.path)] {
+        for (url, source, path) in [(old, oldSource, diff.oldPath), (new, newSource, diff.path)] {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let data = try await blob(path, at: source) ?? Data()
             try data.write(to: url)
