@@ -8,19 +8,28 @@ struct CommittoApp: App {
 
     var body: some Scene {
         Settings { SettingsView().environment(AppModel.shared).frame(width: 640, height: 480) }
+            .commands {
+                CommandGroup(replacing: .newItem) {
+                    Button("New Window") { WindowManager.shared.openWindow(nil) }.keyboardShortcut("n", modifiers: .command)
+                }
+                CommandGroup(replacing: .help) {
+                    Button("Keyboard Shortcuts") { WindowManager.shared.activeModel.showShortcuts = true }.keyboardShortcut("/", modifiers: .command)
+                }
+            }
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var statusController: StatusItemController?
-    var windowController: MainWindowController?
+    var windowController: MainWindowController? { WindowManager.shared.main }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = AppModel.shared
-        windowController = MainWindowController(model: model)
+        WindowManager.shared.main = MainWindowController(model: model, primary: true)
         statusController = StatusItemController(model: model) { [weak self] in self?.windowController?.show() }
         model.openMainWindow = { [weak self] in self?.windowController?.show() }
+        model.openNewWindow = { WindowManager.shared.openWindow($0) }
         model.closePopover = { [weak self] in self?.statusController?.close() }
         Task { await model.bootstrap() }
         if !UserDefaults.standard.bool(forKey: "menuBarOnly") { windowController?.show() }
@@ -30,11 +39,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
+/// The main window (shared model, menu-bar popover) plus any extra windows, each with a model of its own,
+/// so two repositories can be open side by side.
 @MainActor
-final class MainWindowController {
+final class WindowManager {
+    static let shared = WindowManager()
+    var main: MainWindowController?
+    private var extra: [MainWindowController] = []
+
+    /// The model of the window in front, for menu commands; the main model when no window is key.
+    var activeModel: AppModel {
+        (extra.first { $0.isKey } ?? main)?.model ?? AppModel.shared
+    }
+
+    /// Opens a new window; `url` nil starts on the main window's repository.
+    func openWindow(_ url: URL?) {
+        let target = url ?? activeModel.current?.url
+        let model = AppModel()
+        let controller = MainWindowController(model: model, primary: false)
+        controller.onClose = { [weak self, weak controller] in
+            model.shutdown()
+            self?.extra.removeAll { $0 === controller }
+        }
+        model.openMainWindow = { [weak controller] in controller?.show() }
+        model.openNewWindow = { [weak self] in self?.openWindow($0) }
+        extra.append(controller)
+        controller.show()
+        Task {
+            await model.refreshRecents()
+            if let target { await model.open(target) }
+            model.startAutoFetch()
+        }
+    }
+}
+
+@MainActor
+final class MainWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
-    private let model: AppModel
-    init(model: AppModel) { self.model = model }
+    let model: AppModel
+    private let primary: Bool
+    var onClose: (() -> Void)?
+    var isKey: Bool { window?.isKeyWindow == true }
+    init(model: AppModel, primary: Bool = true) { self.model = model; self.primary = primary }
+
+    func windowWillClose(_ notification: Notification) {
+        guard !primary else { return }
+        onClose?(); onClose = nil
+    }
 
     func show() {
         if window == nil {
@@ -46,14 +97,24 @@ final class MainWindowController {
             w.titlebarAppearsTransparent = true
             w.setContentSize(NSSize(width: 1220, height: 780))
             w.minSize = NSSize(width: 900, height: 600)
-            w.setFrameAutosaveName("CommittoMain")
-            w.center()
+            w.delegate = self
+            if primary {
+                w.setFrameAutosaveName("CommittoMain")
+                w.center()
+            } else {
+                w.isReleasedWhenClosed = false
+                if let front = WindowManager.shared.main?.frame ?? NSApp.keyWindow?.frame {
+                    w.setFrame(front, display: false)
+                    w.setFrameTopLeftPoint(NSPoint(x: front.minX + 28, y: front.maxY - 28))
+                } else { w.center() }
+            }
             window = w
         }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
+    var frame: NSRect? { window?.isVisible == true ? window?.frame : nil }
 }
 
 /// Menu-bar icon + NSPopover. NSPopover (rather than MenuBarExtra's window) gives the native arrow
