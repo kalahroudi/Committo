@@ -5,6 +5,8 @@ public struct RecentRepo: Codable, Identifiable, Hashable, Sendable {
     public let path: String
     public var lastOpened: Date
     public var pinned: Bool = false
+    /// A user-made group the repository is filed under in the switcher (nil: not grouped).
+    public var group: String?
     public var url: URL { URL(fileURLWithPath: path) }
     public var name: String { url.lastPathComponent }
 }
@@ -17,6 +19,35 @@ public struct RepoSummary: Identifiable, Sendable {
     public var ahead: Int
     public var behind: Int
     public var lastActivity: Date?
+    public var pinned = false
+    public var group: String?
+}
+
+/// One titled block of the repository switcher: pinned first, then groups by name, then the rest by recency.
+public struct RepoSection: Identifiable, Sendable, Equatable {
+    public enum Kind: Hashable, Sendable { case pinned, group(String), recent }
+    public var id: Kind { kind }
+    public let kind: Kind
+    public var repos: [RecentRepo]
+    public var title: String {
+        switch kind { case .pinned: "Pinned"; case .group(let g): g; case .recent: "Recent" }
+    }
+
+    /// Pinned and grouped repositories are always listed; ungrouped ones are cut to `recentLimit`.
+    /// A pinned repository that is also grouped shows under Pinned only.
+    public static func sections(_ repos: [RecentRepo], recentLimit: Int = 12) -> [RepoSection] {
+        let byRecency = repos.sorted { $0.lastOpened > $1.lastOpened }
+        var out: [RepoSection] = []
+        let pinned = byRecency.filter(\.pinned)
+        if !pinned.isEmpty { out.append(RepoSection(kind: .pinned, repos: pinned)) }
+        let grouped = Dictionary(grouping: byRecency.filter { !$0.pinned && $0.group != nil }) { $0.group! }
+        for name in grouped.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+            out.append(RepoSection(kind: .group(name), repos: grouped[name]!))
+        }
+        let rest = byRecency.filter { !$0.pinned && $0.group == nil }.prefix(recentLimit)
+        if !rest.isEmpty { out.append(RepoSection(kind: .recent, repos: Array(rest))) }
+        return out
+    }
 }
 
 /// Persists recents and discovers repos on disk. Shared by the app and the MCP server.
@@ -52,6 +83,44 @@ public final class RepoStore: Sendable {
             if let i = list.firstIndex(where: { $0.path == r.path }) { list[i].pinned.toggle(); save(list) }
         }
     }
+    public func setPinned(_ path: String, _ pinned: Bool) {
+        recents.withLock { list in
+            if let i = list.firstIndex(where: { $0.path == path }) { list[i].pinned = pinned; save(list) }
+        }
+    }
+    /// Files a repository under `group` (trimmed; empty or nil takes it out of its group).
+    public func setGroup(_ path: String, _ group: String?) {
+        let g = group?.trimmingCharacters(in: .whitespacesAndNewlines)
+        recents.withLock { list in
+            if let i = list.firstIndex(where: { $0.path == path }) { list[i].group = (g?.isEmpty ?? true) ? nil : g; save(list) }
+        }
+    }
+    /// Renames a group on every repository in it; renaming onto an existing group merges the two.
+    public func renameGroup(_ old: String, to new: String) {
+        let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        recents.withLock { list in
+            for i in list.indices where list[i].group == old { list[i].group = n }
+            save(list)
+        }
+    }
+    /// Ungroups every repository in `group`; the repositories stay in the list.
+    public func dissolveGroup(_ group: String) {
+        recents.withLock { list in
+            for i in list.indices where list[i].group == group { list[i].group = nil }
+            save(list)
+        }
+    }
+    public func groups() -> [String] {
+        Set(recents.value.compactMap(\.group)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+    public func sections(recentLimit: Int = 12) -> [RepoSection] { RepoSection.sections(recents.value, recentLimit: recentLimit) }
+    /// Puts back a removed entry as it was (pin, group, last opened).
+    public func restore(_ r: RecentRepo) {
+        recents.withLock { list in
+            list.removeAll { $0.path == r.path }; list.append(r); save(list)
+        }
+    }
     public func remove(_ r: RecentRepo) { recents.withLock { list in list.removeAll { $0.path == r.path }; save(list) } }
     private func save(_ list: [RecentRepo]) { try? JSONEncoder().encode(list).write(to: file, options: .atomic) }
 
@@ -84,6 +153,7 @@ public final class RepoStore: Sendable {
     public func summary(_ r: RecentRepo) async -> RepoSummary? {
         let repo = GitRepository(url: r.url)
         guard let st = try? await repo.status() else { return nil }
-        return RepoSummary(repo: repo, branch: st.branch, dirty: st.changes.count, ahead: st.ahead, behind: st.behind, lastActivity: await repo.headDate())
+        return RepoSummary(repo: repo, branch: st.branch, dirty: st.changes.count, ahead: st.ahead, behind: st.behind,
+                           lastActivity: await repo.headDate(), pinned: r.pinned, group: r.group)
     }
 }

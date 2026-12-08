@@ -58,6 +58,12 @@ final class AppModel {
     var registry = AgentRegistry()
     var selectedAgentID: String = UserDefaults.standard.string(forKey: "agentID") ?? "claude-code" { didSet { UserDefaults.standard.set(selectedAgentID, forKey: "agentID") } }
     var openMainWindow: (() -> Void)?
+    /// Opens a repository in a window of its own (set by `WindowManager`).
+    var openNewWindow: ((URL?) -> Void)?
+    /// Switcher layout: pinned, groups, recent (`RepoSection`); `recents` holds a summary for every listed repository.
+    var repoSections: [RepoSection] = []
+    /// Keyboard shortcut reference (⌘/).
+    var showShortcuts = false
     var closePopover: (() -> Void)?
     var search = ""
     /// Fork, add-upstream or sync-with-upstream sheet (`AppModel+Fork.swift`).
@@ -127,7 +133,8 @@ final class AppModel {
     }
 
     func refreshRecents() async {
-        let repos = Array(RepoStore.shared.all().prefix(12))
+        let sections = RepoStore.shared.sections()
+        let repos = sections.flatMap(\.repos)
         // Summaries run git per repo; do them concurrently instead of one after another.
         recents = await withTaskGroup(of: (Int, RepoSummary?).self) { g in
             for (i, r) in repos.enumerated() { g.addTask { (i, await RepoStore.shared.summary(r)) } }
@@ -135,6 +142,13 @@ final class AppModel {
             for await (i, s) in g { if let s { out.append((i, s)) } }
             return out.sorted { $0.0 < $1.0 }.map(\.1)
         }
+        repoSections = sections
+    }
+
+    /// Stops background work owned by this model (a closed secondary window).
+    func shutdown() {
+        autoFetch?.cancel(); autoFetch = nil
+        refreshTask?.cancel()
     }
 
     func open(_ url: URL, show: Bool = false) async {

@@ -58,8 +58,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 
 | Area | Committo | Gap left | Priority |
 |---|---|---|---|
-| Open / recent repos | ✅ switcher, popover, ⌘K | Groups and pinning (`RepoStore.togglePin` exists) | P2 |
-| Multiple windows / tabs | ❌ | One window per repo | P2 |
+| Open / recent repos | ✅ switcher, popover, ⌘K, pins and groups (rename, ungroup, remove with Undo) | none | done |
+| Multiple windows / tabs | ✅ ⌘N or "Open in New Window"; each window has its own repository, titled by name | Tabs (windows only) | done |
 | Clone | ✅ incl. LFS size prompt (on-demand clones) and git-lfs install offer | Pick from account repo lists | P1 |
 | Add existing folder / init | ✅ | — | — |
 | Status, stage, discard | ✅ incl. line/hunk staging | Folder tree view | P1 |
@@ -88,7 +88,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Git-flow | ❌ | Branch naming presets | P2 |
 | Patches | 🟡 copy commit as patch | Apply a patch file | P2 |
 | Bisect | ❌ | Guided bisect | P2 |
-| Shortcuts help | 🟡 | Shortcut list in Help | P2 |
+| Shortcuts help | ✅ ⌘/ (Help menu, ⌘K): every shortcut, filterable | none | done |
 
 ## Backlog to close the gap (in order)
 
@@ -101,10 +101,10 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 7. ~~**Diff upgrades** (P1)~~: done (`DiffUpgrades.swift`, `Views/Components/DiffUpgradeViews.swift`, `CompareSheet`). Side-by-side layout with changed-span highlight (one switch for every diff), image diff (side by side, swipe, onion skin), compare two branches (since fork point or tip to tip), content search (`-S` / `-G`) in History, History filters remembered per repository.
 8. ~~**GPG / 1Password signing and identity profiles** (P1)~~: done (`Signing.swift`, `Identity.swift`, `Hooks.swift`; Settings → Signing and Identities, `RepoSetupSheet`). GPG and 1Password signing, per-repository identity profiles with suggestions, hooks view (turn off/on, skip once for a commit or push).
 9. **P2 polish:**
-   - Repo groups and pinning, multiple windows.
+   - ~~Repo groups and pinning, multiple windows~~: done (`RepoSection`, `Views/Sheets/RepoWindowViews.swift`, `WindowManager`).
    - Worktree add/remove.
    - Git-flow presets, bisect, external diff tool, patch apply.
-   - Shortcut help.
+   - ~~Shortcut help~~: done (`ShortcutsSheet`, ⌘/).
 
 After the P1 items, Tower parity is done. Product milestones M3–M6 (PRs and CI, repo wizard, action registry and MCP tiers, updates and beta) continue as in `SPEC.md` §14.
 

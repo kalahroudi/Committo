@@ -21,8 +21,7 @@ struct HistoryView: View {
     enum NameTarget: Identifiable { case branch(Commit), tag(Commit)
         var id: String { switch self { case .branch(let c): "b\(c.hash)"; case .tag(let c): "t\(c.hash)" } } }
 
-    init() {
-        let f = AppModel.shared.history.filter
+    init(filter f: HistoryFilter) {
         _search = State(initialValue: f.search); _author = State(initialValue: f.author)
         _path = State(initialValue: f.path); _scope = State(initialValue: f.scope)
         _content = State(initialValue: f.content); _contentMode = State(initialValue: f.contentMode)

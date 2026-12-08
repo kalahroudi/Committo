@@ -39,7 +39,9 @@ struct MainWindow: View {
         .sheet(item: $model.forkSheet) { mode in
             if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
         }
+        .sheet(isPresented: $model.showShortcuts) { ShortcutsSheet() }
         .background { PaneShortcuts() }
+        .background { WindowTitle(title: model.current?.name ?? "Committo") }
     }
 
     @ViewBuilder var content: some View {
@@ -48,7 +50,7 @@ struct MainWindow: View {
         } else {
             switch model.pane {
             case .changes: ChangesView()
-            case .history: HistoryView()
+            case .history: HistoryView(filter: model.history.filter)
             case .branches: BranchesView()
             case .lens: LensView()
             case .pulls: PullRequestsView()
@@ -223,66 +225,6 @@ struct RepoSwitcherButton: View {
     }
 }
 
-struct RepoSwitcherList: View {
-    @Environment(AppModel.self) var model
-    @State private var q = ""
-    @State private var highlighted = 0
-    @FocusState private var focused: Bool
-
-    var matches: [RepoSummary] {
-        q.isEmpty ? model.recents : model.recents.filter { $0.repo.name.localizedCaseInsensitiveContains(q) || $0.branch.localizedCaseInsensitiveContains(q) }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Find a repository", text: $q).textFieldStyle(.plain).focused($focused)
-                    .onSubmit { choose(matches[safe: highlighted]) }
-                    .onKeyPress(.downArrow) { highlighted = min(highlighted + 1, max(matches.count - 1, 0)); return .handled }
-                    .onKeyPress(.upArrow) { highlighted = max(highlighted - 1, 0); return .handled }
-            }.padding(10)
-            Divider()
-            ScrollView {
-                VStack(spacing: 2) {
-                    if matches.isEmpty { Text(model.recents.isEmpty ? "No repositories yet" : "No matches").font(.callout).foregroundStyle(.secondary).padding(20) }
-                    ForEach(Array(matches.enumerated()), id: \.element.id) { i, s in
-                        Button { choose(s) } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: s.repo.url == model.current?.url ? "checkmark" : "shippingbox").frame(width: 16).foregroundStyle(Theme.accent)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(s.repo.name).fontWeight(.medium).lineLimit(1)
-                                    Text(s.branch).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer()
-                                if s.dirty > 0 { Chip(text: "\(s.dirty)", symbol: "pencil", tint: .orange) }
-                                SyncBadge(ahead: s.ahead, behind: s.behind)
-                            }
-                            .padding(.horizontal, 8).padding(.vertical, 6)
-                            .background(i == highlighted ? Theme.accent.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                            .contentShape(Rectangle())
-                        }.buttonStyle(.plain).onHover { if $0 { highlighted = i } }
-                    }
-                }.padding(6)
-            }.frame(maxHeight: 320)
-            Divider()
-            HStack(spacing: 14) {
-                Button { model.showRepoSwitcher = false; model.pickFolderAndOpen() } label: { Label("Open…", systemImage: "folder") }
-                Button { model.showRepoSwitcher = false; model.showClone = true } label: { Label("Clone…", systemImage: "square.and.arrow.down") }
-                Button { model.showRepoSwitcher = false; model.pickFolderToAdd() } label: { Label("Add Project…", systemImage: "plus.rectangle.on.folder") }
-            }.buttonStyle(.borderless).font(.caption).padding(10)
-        }
-        .frame(width: 340)
-        .onAppear { focused = true; highlighted = 0 }
-        .onChange(of: q) { _, _ in highlighted = 0 }
-    }
-
-    func choose(_ s: RepoSummary?) {
-        guard let s else { return }
-        model.showRepoSwitcher = false
-        Task { await model.open(s.repo.url) }
-    }
-}
-
 struct WelcomeView: View {
     @Environment(AppModel.self) var model
     var body: some View {
@@ -356,6 +298,8 @@ struct CommandPalette: View {
             .init(title: "Stash everything now", symbol: "tray.and.arrow.down.fill", key: "stash") { $0.saveStash() },
             .init(title: "Clean untracked files…", symbol: "xmark.bin", key: "clean") { m in m.afterPalette { m.showClean = true } },
             .init(title: "Open repository…", symbol: "folder", hint: "⌘O") { $0.pickFolderAndOpen() },
+            .init(title: "New window", symbol: "macwindow.badge.plus", hint: "⌘N") { m in m.openNewWindow?(m.current?.url) },
+            .init(title: "Keyboard shortcuts", symbol: "keyboard", hint: "⌘/") { m in m.afterPalette { m.showShortcuts = true } },
             .init(title: "Switch repository…", symbol: "shippingbox", hint: "⇧⌘O") { $0.showRepoSwitcher = true },
             .init(title: "Clone repository…", symbol: "square.and.arrow.down") { $0.showClone = true },
             .init(title: "Fork repository…", symbol: "tuningfork") { $0.forkSheet = .fork },
