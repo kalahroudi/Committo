@@ -209,6 +209,7 @@ struct DiffView: View {
             LazyVStack(alignment: .leading, spacing: 14, pinnedViews: []) {
                 HStack { Text(diff.path).font(.system(.headline, design: .monospaced)); Spacer()
                     Text("+\(diff.additions)").foregroundStyle(.green); Text("−\(diff.deletions)").foregroundStyle(.red)
+                    ExternalDiffButton(diff: diff, place: imagePlace)
                     if !diff.hunks.isEmpty { DiffLayoutToggle() } }
                 if diff.isImage, let imagePlace { ImageDiffView(diff: diff, place: imagePlace) }
                 else if diff.isBinary { Text("Binary file").foregroundStyle(.secondary) }

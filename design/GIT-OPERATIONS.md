@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**73 operations.** In the app: 54 done, 8 partly, 11 not yet. Engine (`CommittoCore`): 57 done, 6 basic, 10 not started. Mock: 34 shown, 8 partly, 31 not yet. *App* = reachable from a screen or ⌘K today.
+**74 operations.** In the app: 56 done, 8 partly, 10 not yet. Engine (`CommittoCore`): 59 done, 6 basic, 9 not started. Mock: 34 shown, 8 partly, 32 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -56,6 +56,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Inspect | History graph, filter, search; filters remembered per repository | History | R | n/a | `log` | yes | yes | yes |
 | Inspect | Search content (pickaxe -S, -G, grep) | History | R | n/a | `log_search` | no | yes | yes |
 | Inspect | Blame and file history | History menu | R | n/a | `blame / file_history` | partial | yes | yes |
+| Inspect | Open a diff in an external tool (FileMerge, Kaleidoscope, Beyond Compare, VS Code, custom command) | Diff headers; Settings → General | R | n/a | `difftool` | no | yes | yes |
 | Inspect | Diff: working, staged, commit, branches, word-level | Many | R | n/a | `diff` | yes | yes | yes |
 | Inspect | Side-by-side and image diff (side by side, swipe, onion skin) | Changes / History / Compare | R | n/a | `diff` (layout) | no | yes | yes |
 | Inspect | Compare two branches: commits each lacks, files since the fork point or tip to tip | Compare sheet (Branches, History, ⌘K) | R | n/a | `compare` | no | yes | yes |
@@ -76,7 +77,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Extras | Config: aliases | Settings | W | revert | `config_*` | no | no | no |
 | Extras | Signing: SSH, GPG, 1Password | Settings → Signing | W | turn off | `signing_*` | yes | yes | yes |
 | Extras | Maintenance: gc, repack, prune, fsck | Repo settings | W | n/a | `maintenance` | no | no | no |
-| Extras | git-flow | Settings | W | n/a | `flow_*` | partial | no | no |
+| Extras | git-flow: set up, start and finish feature / release / hotfix, undo a finish | Branches → git-flow menu, ⌘K | W | undo in the notice | `flow_*` | partial | yes | yes |
 | Extras | Export: ZIP, patch, bundle | History menu | R | n/a | `export` | no | partial | partial |
 | Extras | Notes (git notes), mailmap, attributes | Advanced | W | revert | `notes_* / config_set` | no | no | no |
 

@@ -151,7 +151,9 @@ struct CompareSheet: View {
             if let f = r.files.first(where: { $0.path == p }) {
                 ScrollView([.vertical, .horizontal]) {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack { Text(f.path).font(.system(.headline, design: .monospaced)); Spacer(); if !f.hunks.isEmpty { DiffLayoutToggle() } }
+                        HStack { Text(f.path).font(.system(.headline, design: .monospaced)); Spacer()
+                            ExternalDiffButton(diff: f, place: .between(r.oldSide, r.newSide))
+                            if !f.hunks.isEmpty { DiffLayoutToggle() } }
                         FileDiffContent(diff: f, place: .between(r.oldSide, r.newSide))
                     }.padding(14).frame(minWidth: 400, alignment: .leading)
                 }

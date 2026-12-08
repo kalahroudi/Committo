@@ -32,6 +32,7 @@ struct MainWindow: View {
         .sheet(item: $model.multiPick) { MultiPickSheet(request: $0) }
         .sheet(item: $model.mergeRequest) { MergeSheet(request: $0) }
         .sheet(item: $model.compareRequest) { CompareSheet(request: $0) }
+        .sheet(item: $model.gitFlowSheet) { GitFlowSheet(request: $0) }
         .sheet(isPresented: $model.showRepoSetup) { RepoSetupSheet() }
         .sheet(isPresented: $model.showAddWorktree) { AddWorktreeSheet() }
         .sheet(item: $model.patchRequest) { PatchApplySheet(request: $0) }
@@ -401,6 +402,16 @@ struct CommandPalette: View {
         a += branchAndRemoteActions
         if model.current != nil {
             a.append(.init(title: "Compare branches…", symbol: "arrow.left.arrow.right") { $0.showCompare(afterDismiss: true) })
+            if model.gitFlow == nil {
+                a.append(.init(title: "Set up git-flow…", symbol: "arrow.triangle.branch") { $0.showGitFlow(.setup, afterDismiss: true) })
+            } else {
+                for k in GitFlowKind.allCases {
+                    a.append(.init(title: "Start \(k.rawValue)…", symbol: "arrow.triangle.branch", key: "gitflow") { $0.showGitFlow(.start(k), afterDismiss: true) })
+                }
+                if let b = model.currentFlowBranch {
+                    a.append(.init(title: "Finish \(b)…", symbol: "flag.checkered", key: "gitflow") { $0.showGitFlow(.finish(b), afterDismiss: true) })
+                }
+            }
             a.append(.init(title: "Identity & hooks…", symbol: "person.badge.key") { $0.showRepoSetup(afterDismiss: true) })
             for p in model.profiles.profiles where p.id != model.currentProfile?.id {
                 a.append(.init(title: "Commit as \(p.label) here (\(p.email))", symbol: "person.crop.circle.badge.checkmark", key: "identity") { $0.applyProfile(p) })
