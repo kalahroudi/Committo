@@ -93,6 +93,9 @@ final class AppModel {
     var composerTarget: ComposerTarget?
     /// Top-level submodules of the current repository (`AppModel+SubmodulesLFS.swift`).
     var submodules: [Submodule] = []
+    /// git-flow settings of the current repository; nil when it isn't set up.
+    var gitFlow: GitFlowConfig?
+    var gitFlowSheet: GitFlowSheetRequest?
     /// Who commits here and where it comes from; hooks git would run. Loaded with the slower data on refresh.
     var identity: RepoIdentity?
     var hooksInfo: HooksInfo?
@@ -144,7 +147,7 @@ final class AppModel {
             current = GitRepository(url: url)
             history.reset(for: current)
             status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
-            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil; identity = nil; hooksInfo = nil
+            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil; gitFlow = nil; identity = nil; hooksInfo = nil
             signatures = [:]; lastFetch = nil; loading = true; fileHistory = nil; selectedFile = nil
         }
         if show { openMainWindow?(); closePopover?() }
@@ -192,6 +195,7 @@ final class AppModel {
         async let dh = r.detachedHead()
         async let sm = try? r.submoduleList()
         async let lf = r.lfsOverview()
+        async let gf = r.gitFlowConfig()
         async let idn = r.identity()
         async let hk = try? r.hooks()
         let (_, s2, t, w, rf) = await (log, sh, tg, wt, rl)
@@ -200,7 +204,7 @@ final class AppModel {
         guard current?.url == r.url else { return }
         stashes = s2 ?? []; tags = t ?? []; worktrees = w ?? []; reflog = rf ?? []
         remotes = rms ?? []; detached = det; submodules = sms ?? []; lfs = lfo
-        identity = ident; hooksInfo = hooks
+        identity = ident; hooksInfo = hooks; gitFlow = await gf
         loading = false
 
         let scanned = await AgentLens.scan(r)

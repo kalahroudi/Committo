@@ -257,7 +257,8 @@ struct HistoryView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     if loadingFiles { HStack { ProgressView().controlSize(.small); Text("Loading files…").font(.caption).foregroundStyle(.secondary) } }
                     ForEach(files) { f in
-                        DisclosureGroup { FileDiffContent(diff: f, place: .commit(c.hash, parent: c.parents.first)) } label: { HStack { Text(f.path).font(.system(size: 12, design: .monospaced)); Spacer(); Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red) }.font(.caption) }
+                        DisclosureGroup { FileDiffContent(diff: f, place: .commit(c.hash, parent: c.parents.first)) } label: { HStack { Text(f.path).font(.system(size: 12, design: .monospaced)); Spacer(); Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red)
+                            ExternalDiffButton(diff: f, place: .commit(c.hash, parent: c.parents.first)) }.font(.caption) }
                         .contextMenu {
                             Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }
                             Button("Blame…", systemImage: "person.text.rectangle") { model.showFileHistory(f.path, tab: .blame, rev: c.hash) }
