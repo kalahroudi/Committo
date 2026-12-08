@@ -79,15 +79,15 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice) | — | — |
 | Remotes | ✅ list with fetch/push URLs; add / rename / remove (names the tracking branches affected) / change fetch or push URL, validated as you type; prune on fetch per remote; fetch one remote | — | — |
 | Submodules | ✅ Branches › Submodules: path, URL (flags a changed URL), recorded vs checked-out commit, modified / untracked / not-initialised badges; init + update recursively (per-submodule progress, failures listed with Retry), sync URLs, open in Committo, reveal in Finder | Add / remove submodule; keep in step on pull and switch | P2 |
-| Worktrees | 🟡 list, open, agent dispatch | Add / remove / prune UI | P2 |
+| Worktrees | ✅ list, open, agent dispatch; add (new branch, existing branch, commit), lock with reason, move, remove that protects uncommitted changes, prune missing folders | — | — |
 | Git LFS | ✅ Branches › Git LFS: track (lockable) / untrack patterns via `git lfs track/untrack`, set up the filter in a clone, download missing files with per-file progress, locks list with lock / unlock and confirmed force-unlock; git-lfs missing is said plainly with Install (Homebrew) / copy command; after an on-demand clone a notice gives the LFS size and offers the download | `git lfs prune` | P2 |
 | Pull requests | 🟡 GitHub/GitLab list and review | Create PR from branch, merge, Bitbucket (M3) | P1 |
 | Working-copy extras | ✅ clean with a dry-run checklist and sizes (untracked / ignored / folders), rename/move/delete, restore a file from a commit (in place or as a new file); snapshots first, Undo and Time Machine restore | — | — |
-| External diff/merge tools | 🟡 merge tool for conflicts | Diff-tool setting, open any file in it | P2 |
+| External diff/merge tools | ✅ merge tool for conflicts; external diff tool (FileMerge, Kaleidoscope, Beyond Compare, VS Code, Cursor, Zed, DeltaWalker or a custom command) from any diff | — | — |
 | Identities / config | ✅ identity profiles (name, email, signing) applied per repository, suggested by remote or folder; hooks view with turn off/on and skip once for a commit or push | Config aliases | P2 |
-| Git-flow | ❌ | Branch naming presets | P2 |
-| Patches | 🟡 copy commit as patch | Apply a patch file | P2 |
-| Bisect | ❌ | Guided bisect | P2 |
+| Git-flow | ✅ set up (git-flow's own config keys), start feature / release / hotfix, finish with conflicts checked first, version tag, undo | — | — |
+| Patches | ✅ copy or save commits as patch files; apply a file or the clipboard with preview (files, commits, applies cleanly or with 3-way), to files, staged, or as commits (`git am`, stops on conflicts like a rebase) | — | — |
+| Bisect | ✅ guided bisect: start from History or ⌘K, banner with steps left, good / bad / skip, automatic run with a test command, end returns to the start | Agent as the test | P2 |
 | Shortcuts help | ✅ ⌘/ (Help menu, ⌘K): every shortcut, filterable | none | done |
 
 ## Backlog to close the gap (in order)
@@ -100,11 +100,12 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 6. ~~**Submodules and LFS screens** (P1)~~: done. Submodules and Git LFS sections in Branches (`Submodules.swift`, `LFS.swift`, `Views/Submodules/SubmodulesLFSView.swift`), LFS size prompt and install offer after clone.
 7. ~~**Diff upgrades** (P1)~~: done (`DiffUpgrades.swift`, `Views/Components/DiffUpgradeViews.swift`, `CompareSheet`). Side-by-side layout with changed-span highlight (one switch for every diff), image diff (side by side, swipe, onion skin), compare two branches (since fork point or tip to tip), content search (`-S` / `-G`) in History, History filters remembered per repository.
 8. ~~**GPG / 1Password signing and identity profiles** (P1)~~: done (`Signing.swift`, `Identity.swift`, `Hooks.swift`; Settings → Signing and Identities, `RepoSetupSheet`). GPG and 1Password signing, per-repository identity profiles with suggestions, hooks view (turn off/on, skip once for a commit or push).
-9. **P2 polish:**
-   - ~~Repo groups and pinning, multiple windows~~: done (`RepoSection`, `Views/Sheets/RepoWindowViews.swift`, `WindowManager`).
-   - Worktree add/remove.
-   - Git-flow presets, bisect, external diff tool, patch apply.
-   - ~~Shortcut help~~: done (`ShortcutsSheet`, ⌘/).
+9. ~~**P2 polish** (P2)~~: done.
+   - Repo groups and pinning, multiple windows (`RepoSection`, `Views/Sheets/RepoWindowViews.swift`, `WindowManager`).
+   - Worktree add/remove (`Worktrees.swift`, Branches → Worktrees).
+   - Git-flow presets, external diff tool (`GitFlow.swift`, `ExternalDiffTool.swift`).
+   - Bisect, patch apply (`Bisect.swift`, `Patches.swift`, bisect banner, Apply patch sheet).
+   - Shortcut help (`ShortcutsSheet`, ⌘/).
 
 After the P1 items, Tower parity is done. Product milestones M3–M6 (PRs and CI, repo wizard, action registry and MCP tiers, updates and beta) continue as in `SPEC.md` §14.
 

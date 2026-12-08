@@ -99,6 +99,9 @@ final class AppModel {
     var composerTarget: ComposerTarget?
     /// Top-level submodules of the current repository (`AppModel+SubmodulesLFS.swift`).
     var submodules: [Submodule] = []
+    /// git-flow settings of the current repository; nil when it isn't set up.
+    var gitFlow: GitFlowConfig?
+    var gitFlowSheet: GitFlowSheetRequest?
     /// Who commits here and where it comes from; hooks git would run. Loaded with the slower data on refresh.
     var identity: RepoIdentity?
     var hooksInfo: HooksInfo?
@@ -108,6 +111,11 @@ final class AppModel {
     }
     /// Shows the Identity & Hooks sheet for the current repository.
     var showRepoSetup = false
+    /// A running `git bisect`, read on every refresh (it decides the banner).
+    var bisect: BisectState?
+    var showAddWorktree = false
+    var patchRequest: PatchRequest?
+    var bisectStart: BisectStartRequest?
     /// Git LFS patterns, files and setup; nil until read.
     var lfs: LFSOverview?
     /// Locks from the LFS server, loaded on request (a network call); nil until loaded.
@@ -158,7 +166,7 @@ final class AppModel {
             current = GitRepository(url: url)
             history.reset(for: current)
             status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
-            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil; identity = nil; hooksInfo = nil
+            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil; gitFlow = nil; identity = nil; hooksInfo = nil; bisect = nil
             signatures = [:]; lastFetch = nil; loading = true; fileHistory = nil; selectedFile = nil
         }
         if show { openMainWindow?(); closePopover?() }
@@ -188,10 +196,11 @@ final class AppModel {
         async let st = try? r.status()
         async let br = try? r.branches()
         async let op = r.operationInProgress()
-        let (s, b, o) = await (st, br, op)
+        async let bs = r.bisectState()
+        let (s, b, o, bisecting) = await (st, br, op, bs)
         guard current?.url == r.url else { return }
         if let s { status = s }
-        branches = b ?? branches; inProgress = o
+        branches = b ?? branches; inProgress = o; bisect = bisecting
         resolvedConflicts = o == nil ? [] : await r.undoableResolutions()
         statusVersion &+= 1
         // A remembered History scope whose branch is gone (deleted, renamed) falls back to all branches.
@@ -206,6 +215,7 @@ final class AppModel {
         async let dh = r.detachedHead()
         async let sm = try? r.submoduleList()
         async let lf = r.lfsOverview()
+        async let gf = r.gitFlowConfig()
         async let idn = r.identity()
         async let hk = try? r.hooks()
         let (_, s2, t, w, rf) = await (log, sh, tg, wt, rl)
@@ -214,7 +224,7 @@ final class AppModel {
         guard current?.url == r.url else { return }
         stashes = s2 ?? []; tags = t ?? []; worktrees = w ?? []; reflog = rf ?? []
         remotes = rms ?? []; detached = det; submodules = sms ?? []; lfs = lfo
-        identity = ident; hooksInfo = hooks
+        identity = ident; hooksInfo = hooks; gitFlow = await gf
         loading = false
 
         let scanned = await AgentLens.scan(r)

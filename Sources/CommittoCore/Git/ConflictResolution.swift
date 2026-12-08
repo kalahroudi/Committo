@@ -193,7 +193,7 @@ extension GitRepository {
         var s = ConflictSides(ours: branch.isEmpty ? oh : "\(branch) · \(oh)", oursSubject: os)
         let op = await operationInProgress()
         let theirRef: String? = switch op {
-        case .merge: "MERGE_HEAD"; case .rebase: "REBASE_HEAD"; case .cherryPick: "CHERRY_PICK_HEAD"; case .revert: "REVERT_HEAD"; case nil: nil
+        case .merge: "MERGE_HEAD"; case .rebase: "REBASE_HEAD"; case .cherryPick: "CHERRY_PICK_HEAD"; case .revert: "REVERT_HEAD"; case .applyPatches, nil: nil
         }
         if let ref = theirRef {
             let (th, ts) = await describe(ref)
@@ -208,6 +208,12 @@ extension GitRepository {
             }
         }
         if op == .rebase { s.ours = "upstream · \(oh)" }
+        if op == .applyPatches {
+            s.theirs = "patch"
+            if let p = try? await gitPath("rebase-apply/final-commit"), let msg = try? String(contentsOf: p, encoding: .utf8) {
+                s.theirsSubject = msg.split(separator: "\n").first.map(String.init) ?? ""
+            }
+        }
         return s
     }
 }
