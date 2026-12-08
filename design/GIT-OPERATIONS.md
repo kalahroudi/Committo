@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**70 operations.** In the app: 45 done, 11 partly, 14 not yet. Engine (`CommittoCore`): 48 done, 9 basic, 13 not started. Mock: 34 shown, 8 partly, 28 not yet. *App* = reachable from a screen or ⌘K today.
+**72 operations.** In the app: 49 done, 10 partly, 13 not yet. Engine (`CommittoCore`): 51 done, 9 basic, 12 not started. Mock: 34 shown, 8 partly, 30 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -53,10 +53,12 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Remotes | Push rejected: pull with rebase, or merge | Banner | W | Undo | `push_recover` | yes | yes | yes |
 | Remotes | Force push with lease (and force-if-includes) | Reset & force push | D | remote old SHA logged 30 days | `push_force_lease` | yes | yes | yes |
 | Remotes | Plain force push (advanced, blocked on protected) | Reset & force push | D | remote old SHA logged 30 days | `push_force` | yes | yes | no |
-| Inspect | History graph, filter, search | History | R | n/a | `log` | yes | yes | yes |
-| Inspect | Search content (pickaxe -S, -G, grep) | History | R | n/a | `log_search` | no | no | no |
+| Inspect | History graph, filter, search; filters remembered per repository | History | R | n/a | `log` | yes | yes | yes |
+| Inspect | Search content (pickaxe -S, -G, grep) | History | R | n/a | `log_search` | no | yes | yes |
 | Inspect | Blame and file history | History menu | R | n/a | `blame / file_history` | partial | yes | yes |
-| Inspect | Diff: working, staged, commit, branches, word-level | Many | R | n/a | `diff` | yes | yes | partial |
+| Inspect | Diff: working, staged, commit, branches, word-level | Many | R | n/a | `diff` | yes | yes | yes |
+| Inspect | Side-by-side and image diff (side by side, swipe, onion skin) | Changes / History / Compare | R | n/a | `diff` (layout) | no | yes | yes |
+| Inspect | Compare two branches: commits each lacks, files since the fork point or tip to tip | Compare sheet (Branches, History, ⌘K) | R | n/a | `compare` | no | yes | yes |
 | Inspect | Range-diff (compare before and after a rebase) | PR / Rebase | R | n/a | `range_diff` | no | no | no |
 | Inspect | Bisect, guided, optionally with an agent test | History | W | bisect reset | `bisect_*` | no | no | no |
 | Inspect | Stats, contributors, describe | Insights | R | n/a | `stats` | yes | yes | yes |
