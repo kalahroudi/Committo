@@ -106,7 +106,9 @@ extension GitRepository {
     public func markBisect(_ mark: BisectMark, commit: String? = nil) async throws -> String? {
         guard await isBisecting() else { throw BisectError.notRunning }
         let out = try await git(["bisect", mark.rawValue] + (commit.map { [$0] } ?? []))
-        return Self.firstBadCommit(in: out)
+        if let h = Self.firstBadCommit(in: out) { return h }
+        // git versions word and route that line differently; the refs say it for certain.
+        return await bisectState()?.firstBad
     }
 
     /// Ends the bisect and returns to where it started (`git bisect reset`).
@@ -120,7 +122,9 @@ extension GitRepository {
         let r = try await Shell.run("git", ["bisect", "run", "sh", "-c", c], cwd: url)
         let text = r.stdout + r.stderr
         guard r.ok else { throw ShellError(command: "git bisect run", result: r) }
-        return BisectRunResult(firstBad: Self.firstBadCommit(in: text), output: String(text.suffix(20_000)))
+        var found = Self.firstBadCommit(in: text)
+        if found == nil { found = await bisectState()?.firstBad }
+        return BisectRunResult(firstBad: found, output: String(text.suffix(20_000)))
     }
 
     /// "<hash> is the first bad commit" in git's output.

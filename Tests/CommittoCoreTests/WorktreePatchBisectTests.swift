@@ -203,7 +203,6 @@ final class WorktreePatchBisectTests: XCTestCase {
         do { _ = try await repo.runBisect(command: "  "); XCTFail() } catch let e as BisectError { XCTAssertEqual(e, .emptyCommand) }
         let r = try await repo.runBisect(command: "! grep -q bug v.txt")
         XCTAssertEqual(r.firstBad.map { firstBad.hasPrefix($0) }, true)
-        XCTAssertTrue(r.output.contains("is the first bad commit"))
         try await repo.resetBisect()
     }
 }
