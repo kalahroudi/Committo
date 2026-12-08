@@ -11,7 +11,8 @@ struct MainWindow: View {
         } detail: {
             VStack(spacing: 0) {
                 if let op = model.inProgress { OperationBanner(op: op) }
-                if let d = model.detached, model.inProgress == nil { DetachedHeadBanner(head: d) }
+                if let b = model.bisect, model.inProgress == nil { BisectBanner(state: b) }
+                else if let d = model.detached, model.inProgress == nil { DetachedHeadBanner(head: d) }
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 ActivityBar()
             }
@@ -33,6 +34,9 @@ struct MainWindow: View {
         .sheet(item: $model.compareRequest) { CompareSheet(request: $0) }
         .sheet(item: $model.gitFlowSheet) { GitFlowSheet(request: $0) }
         .sheet(isPresented: $model.showRepoSetup) { RepoSetupSheet() }
+        .sheet(isPresented: $model.showAddWorktree) { AddWorktreeSheet() }
+        .sheet(item: $model.patchRequest) { PatchApplySheet(request: $0) }
+        .sheet(item: $model.bisectStart) { BisectStartSheet(request: $0) }
         .sheet(item: $model.switchRequest) { SwitchSheet(request: $0) }
         .sheet(item: $model.tagSheet) { TagSheet(request: $0) }
         .sheet(item: $model.remoteSheet) { RemoteSheet(request: $0) }
@@ -411,6 +415,17 @@ struct CommandPalette: View {
             a.append(.init(title: "Identity & hooks…", symbol: "person.badge.key") { $0.showRepoSetup(afterDismiss: true) })
             for p in model.profiles.profiles where p.id != model.currentProfile?.id {
                 a.append(.init(title: "Commit as \(p.label) here (\(p.email))", symbol: "person.crop.circle.badge.checkmark", key: "identity") { $0.applyProfile(p) })
+            }
+            a.append(.init(title: "Add worktree…", symbol: "square.on.square.badge.person.crop") { m in m.afterPalette { m.showAddWorktree = true } })
+            a.append(.init(title: "Apply patch file…", symbol: "doc.badge.plus") { m in m.afterPalette { m.choosePatchFile() } })
+            a.append(.init(title: "Apply patch from clipboard", symbol: "doc.on.clipboard") { m in m.afterPalette { m.applyPatchFromClipboard() } })
+            if model.bisect == nil {
+                a.append(.init(title: "Start bisect…", symbol: "scope") { $0.showBisectStart(afterDismiss: true) })
+            } else {
+                a.append(.init(title: "End bisect", symbol: "xmark.circle", key: "bisect") { $0.resetBisect() })
+            }
+            if model.worktrees.contains(where: { $0.prunableReason != nil }) {
+                a.append(.init(title: "Prune missing worktrees", symbol: "scissors", key: "worktree-prune") { $0.pruneWorktrees() })
             }
             a += model.branches.filter { !$0.isRemote && !$0.isCurrent }.prefix(20).map { b in
                 PaletteAction(title: "Compare \(b.name) with \(model.status.branch)", symbol: "arrow.left.arrow.right") {

@@ -106,14 +106,7 @@ struct BranchesView: View {
                     HStack { Text("Stashes"); Spacer(); Button("Stash changes…", systemImage: "tray.and.arrow.down") { model.showStash = true }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Stash changes…").disabled(model.status.isClean) }
                 }
             }
-            if model.worktrees.count > 1 {
-                SwiftUI.Section("Worktrees") {
-                    ForEach(model.worktrees) { w in
-                        HStack { Image(systemName: "square.on.square"); VStack(alignment: .leading) { Text(w.branch ?? "detached").fontWeight(.medium); Text(w.path).font(.caption).foregroundStyle(.secondary) }
-                            Spacer(); Button("Open", systemImage: "arrow.up.forward.app") { Task { await model.open(URL(fileURLWithPath: w.path)) } }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Open this worktree") }
-                    }
-                }
-            }
+            WorktreesSection()
             SwiftUI.Section {
                 ForEach(model.tags.prefix(50)) { t in
                     HStack { Image(systemName: "tag").foregroundStyle(.orange); Text(t.name); Spacer(); Text(t.date.relative).font(.caption).foregroundStyle(.secondary) }
