@@ -75,6 +75,63 @@ struct ListDetailSplit<ListContent: View, Detail: View>: View {
     }
 }
 
+/// Two stacked panes; the top one keeps the height the user drags it to, remembered by `key`
+/// (`splitHeight.<key>`). Double-click the divider for the default. The bottom keeps at least 200pt.
+struct TopBottomSplit<Top: View, Bottom: View>: View {
+    let topMin: CGFloat, topIdeal: CGFloat, topMax: CGFloat
+    let top: Top
+    let bottom: Bottom
+    static var bottomMin: CGFloat { 200 }
+
+    @AppStorage private var saved: Double
+    @State private var live: CGFloat?
+    @State private var dragStart: CGFloat?
+    @State private var hover = false
+
+    init(key: String, topMin: CGFloat = 120, topIdeal: CGFloat = 240, topMax: CGFloat = 600,
+         @ViewBuilder top: () -> Top, @ViewBuilder bottom: () -> Bottom) {
+        self.topMin = topMin; self.topIdeal = topIdeal; self.topMax = topMax
+        self.top = top(); self.bottom = bottom()
+        _saved = AppStorage(wrappedValue: Double(topIdeal), "splitHeight.\(key)")
+    }
+
+    func clamp(_ h: CGFloat, in total: CGFloat) -> CGFloat {
+        min(max(h, topMin), max(topMin, min(topMax, total - Self.bottomMin)))
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let height = clamp(live ?? CGFloat(saved), in: g.size.height)
+            VStack(spacing: 0) {
+                top.frame(height: height).frame(maxWidth: .infinity)
+                Rectangle()
+                    .fill(hover || dragStart != nil ? Theme.accent.opacity(0.6) : Color(nsColor: .separatorColor))
+                    .frame(height: 1)
+                    .overlay {
+                        Color.clear.frame(height: 9).contentShape(Rectangle())
+                            .onHover { inside in
+                                hover = inside
+                                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+                            }
+                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                .onChanged { v in
+                                    if dragStart == nil { dragStart = height }
+                                    live = clamp((dragStart ?? height) + v.translation.height, in: g.size.height)
+                                }
+                                .onEnded { _ in
+                                    if let live { saved = Double(live.rounded()) }
+                                    live = nil; dragStart = nil
+                                })
+                            .onTapGesture(count: 2) { withAnimation(.snappy(duration: 0.2)) { saved = Double(topIdeal) } }
+                            .help("Drag to resize; double-click for the default height")
+                    }
+                    .zIndex(1)
+                bottom.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+}
+
 /// The title strip on top of a column: what it shows, how many, and the column's own actions.
 struct ColumnHeader<Accessory: View>: View {
     let title: String
@@ -174,20 +231,19 @@ struct CommitDetailView: View {
     var selected: FileDiff? { files.first { $0.path == selectedPath } }
 
     var body: some View {
-        VSplitView {
+        TopBottomSplit(key: "commitFiles", topMin: 150, topIdeal: 240, topMax: 520) {
             VStack(spacing: 0) {
                 header
                 Divider()
                 fileList
             }
-            .frame(minHeight: 150, idealHeight: 240, maxHeight: 380)
+        } bottom: {
             Group {
                 if let f = selected { DiffView(diff: f.readOnly, staged: false, imagePlace: place) }
                 else if loading { LoadingState(title: "Loading files…") }
                 else { EmptyState(symbol: "doc.text.magnifyingglass", title: files.isEmpty ? "No file changes" : "Select a file",
                                   message: files.isEmpty ? "This commit changes no files." : "Pick a file to see what this commit changed in it.") }
             }
-            .frame(minHeight: 200, maxHeight: .infinity)
         }
         .task(id: commit.hash) {
             guard let r = model.current else { return }
