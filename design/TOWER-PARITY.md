@@ -60,7 +60,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 |---|---|---|---|
 | Open / recent repos | ✅ switcher, popover, ⌘K, pins and groups (rename, ungroup, remove with Undo) | none | done |
 | Multiple windows / tabs | ✅ ⌘N or "Open in New Window"; each window has its own repository, titled by name | Tabs (windows only) | done |
-| Clone | ✅ incl. LFS size prompt (on-demand clones) and git-lfs install offer | Pick from account repo lists | P1 |
+| Clone | ✅ incl. LFS size prompt (on-demand clones), git-lfs install offer, and picking from your GitHub/GitLab repositories (all pages, search, HTTPS or SSH) | — | — |
 | Add existing folder / init | ✅ | — | — |
 | Status, stage, discard | ✅ incl. line/hunk staging; flat list or folder tree (single-child folders joined, stage or unstage a whole folder, remembered) | — | — |
 | Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
