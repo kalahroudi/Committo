@@ -343,7 +343,7 @@ final class AppModel {
                         details: details, actions: [NoticeAction(title: "Push with lease…") { [weak self] in
                             self?.showPushOptions(lease: true, remote: target.remote, branch: target.branch, expected: tip) }]))
     }
-    func undo() { perform("Undoing", key: "undo", success: "Undid the last change to history") { try await $0.undoLast() } }
+    func undo() { undo(steps: 1) }
 
     func fetchAll() {
         let repos = recents.map(\.repo)

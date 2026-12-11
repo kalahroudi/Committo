@@ -96,6 +96,7 @@ struct MainWindow: View {
             ActionButton(title: "Stash", symbol: "tray.and.arrow.down", key: "stash",
                          help: "Stash changes: message, new files, only some files…", enabled: !model.status.isClean, showTitle: false) { model.showStash = true }
             ActionButton(title: "Undo", symbol: "arrow.uturn.backward", key: "undo", help: "Undo the last change to history (⌥⌘Z)", showTitle: false) { model.undo() }
+            UndoHistoryMenu()
             ActionButton(title: "Command Palette", symbol: "command", key: "palette", help: "Do anything by typing (⌘K)", showTitle: false) { model.showPalette = true }
             Menu {
                 Button("Sync with upstream…", systemImage: "arrow.triangle.merge") { model.forkSheet = .sync }

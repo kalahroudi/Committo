@@ -39,6 +39,7 @@ public enum ResetFlowError: LocalizedError, Equatable, Sendable {
     case noRemoteBranch(String)
     case nothingToPush
     case needsDecision
+    case nothingToUndo
 
     public var errorDescription: String? {
         switch self {
@@ -47,6 +48,7 @@ public enum ResetFlowError: LocalizedError, Equatable, Sendable {
         case .plainForceRefused(let why): "Plain force push refused: \(why). Use force-with-lease."
         case .noRemoteBranch(let b): "\(b) doesn't exist on the remote yet; a normal push is enough."
         case .nothingToPush: "The remote already has exactly this commit."
+        case .nothingToUndo: "There's nothing earlier to go back to on this branch."
         case .needsDecision: "You have uncommitted changes that conflict with the other branch. Choose carry over, stash or discard."
         }
     }

@@ -74,7 +74,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Conflict resolution | ✅ banner, built-in 3-way merge editor (per-hunk choices, edit, AI suggestion, undo resolution), mine/theirs, mark resolved, external tool | — | — |
 | Interactive rebase | ✅ incl. fixup/squash commits from History and the composer | Rebase `--onto` | P2 |
 | Cherry-pick / revert | ✅ one or many (⌘/⇧-click in History), order, `-x`, no-commit, merge parent, conflicts to the banner, undo | — | — |
-| Reset / undo / reflog | ✅ | Undo beyond the last history change | P1 |
+| Reset / undo / reflog | ✅ undo history: go back several steps at once from the branch's reflog (local changes kept), Redo in the notice | — | — |
 | Stash | ✅ | Stash individual hunks | P2 |
 | Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice) | — | — |
 | Remotes | ✅ list with fetch/push URLs; add / rename / remove (names the tracking branches affected) / change fetch or push URL, validated as you type; prune on fetch per remote; fetch one remote | — | — |
