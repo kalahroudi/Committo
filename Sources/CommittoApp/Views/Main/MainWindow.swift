@@ -31,6 +31,7 @@ struct MainWindow: View {
         .sheet(item: $model.fileHistory) { FileHistorySheet(target: $0) }
         .sheet(item: $model.mergeEditor) { MergeEditorSheet(target: $0) }
         .sheet(isPresented: $model.showClean) { CleanSheet() }
+        .sheet(isPresented: $model.showPushBranches) { PushBranchesSheet() }
         .sheet(item: $model.fileAction) { FileActionSheet(target: $0) }
         .sheet(item: $model.restoreFile) { RestoreFileSheet(target: $0) }
         .sheet(item: $model.multiPick) { MultiPickSheet(request: $0) }
@@ -96,6 +97,7 @@ struct MainWindow: View {
             ActionButton(title: "Stash", symbol: "tray.and.arrow.down", key: "stash",
                          help: "Stash changes: message, new files, only some files…", enabled: !model.status.isClean, showTitle: false) { model.showStash = true }
             ActionButton(title: "Undo", symbol: "arrow.uturn.backward", key: "undo", help: "Undo the last change to history (⌥⌘Z)", showTitle: false) { model.undo() }
+            UndoHistoryMenu()
             ActionButton(title: "Command Palette", symbol: "command", key: "palette", help: "Do anything by typing (⌘K)", showTitle: false) { model.showPalette = true }
             Menu {
                 Button("Sync with upstream…", systemImage: "arrow.triangle.merge") { model.forkSheet = .sync }
@@ -139,6 +141,7 @@ struct PushOptionsMenu: View {
         Menu {
             Button("Push", systemImage: "arrow.up.to.line") { model.push() }
             Button("Push to…", systemImage: "arrow.up.right") { model.showPushOptions() }
+            Button("Push several branches…", systemImage: "arrow.up.to.line.compact") { model.showPushBranches = true }
             Divider()
             Button("Push with Lease…", systemImage: "exclamationmark.arrow.triangle.2.circlepath") { model.showPushOptions(lease: true) }
         } label: { Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
@@ -344,6 +347,7 @@ struct CommandPalette: View {
             .init(title: "Stage all changes", symbol: "plus.circle", key: "stage-all") { $0.stageAllWithProgress() },
             .init(title: "Stash changes…", symbol: "tray.and.arrow.down", key: "stash") { $0.showStash = true },
             .init(title: "Stash everything now", symbol: "tray.and.arrow.down.fill", key: "stash") { $0.saveStash() },
+            .init(title: "Push several branches…", symbol: "arrow.up.to.line.compact", key: "push-branches") { m in m.afterPalette { m.showPushBranches = true } },
             .init(title: "Clean untracked files…", symbol: "xmark.bin", key: "clean") { m in m.afterPalette { m.showClean = true } },
             .init(title: "Open repository…", symbol: "folder", hint: "⌘O") { $0.pickFolderAndOpen() },
             .init(title: "New window", symbol: "macwindow.badge.plus", hint: "⌘N") { m in m.openNewWindow?(m.current?.url) },

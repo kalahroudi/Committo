@@ -167,8 +167,8 @@ extension GitRepository {
 
     /// `git blame --porcelain`, streamed and capped at `maxLines` so huge files stay responsive.
     /// `rev` nil blames the working copy (uncommitted lines get an all-zero hash).
-    public func blame(_ path: String, at rev: String? = nil, maxLines: Int = 100_000) async throws -> BlameResult {
-        var a = ["blame", "--porcelain"]
+    public func blame(_ path: String, at rev: String? = nil, options: BlameOptions = BlameOptions(), maxLines: Int = 100_000) async throws -> BlameResult {
+        var a = ["blame", "--porcelain"] + options.arguments(ignoreRevsFile: hasIgnoreRevsFile)
         if let rev { a.append(rev) }
         a += ["--", path]
         var p = BlamePorcelainParser()
@@ -179,4 +179,30 @@ extension GitRepository {
         }
         return p.result
     }
+}
+
+public struct BlameOptions: Hashable, Sendable {
+    public var ignoreWhitespace = false
+    public var detectMoves = false
+    public var detectCopies = false
+    public var useIgnoreRevsFile = false
+
+    public init(ignoreWhitespace: Bool = false, detectMoves: Bool = false, detectCopies: Bool = false, useIgnoreRevsFile: Bool = false) {
+        self.ignoreWhitespace = ignoreWhitespace; self.detectMoves = detectMoves; self.detectCopies = detectCopies; self.useIgnoreRevsFile = useIgnoreRevsFile
+    }
+
+    public var isDefault: Bool { self == BlameOptions() }
+
+    func arguments(ignoreRevsFile: Bool) -> [String] {
+        var a: [String] = []
+        if ignoreWhitespace { a.append("-w") }
+        if detectMoves { a.append("-M") }
+        if detectCopies { a += ["-C", "-C"] }
+        if useIgnoreRevsFile && ignoreRevsFile { a += ["--ignore-revs-file", ".git-blame-ignore-revs"] }
+        return a
+    }
+}
+
+extension GitRepository {
+    public var hasIgnoreRevsFile: Bool { FileManager.default.fileExists(atPath: url.appendingPathComponent(".git-blame-ignore-revs").path) }
 }

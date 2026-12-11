@@ -9,12 +9,14 @@ struct PullRequestsView: View {
     @State private var message: String?
     @State private var slug: String?
     @State private var provider: HostingProvider?
+    @State private var creating = false
 
     var body: some View {
         ListDetailSplit(key: "pulls", listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Pull Requests", subtitle: slug.map { "\($0) · \(prs.count) open" }, symbol: Pane.pulls.symbol) {
                     if loading { ProgressView().controlSize(.small) }
+                    IconButton(symbol: "plus", help: provider == nil ? "Connect an account first" : "New pull request") { creating = true }
                     IconButton(symbol: "arrow.clockwise", help: "Reload") { Task { await load() } }
                 }
                 if let message { EmptyState(symbol: "person.badge.key", title: "Connect an account", message: message) }
@@ -34,6 +36,14 @@ struct PullRequestsView: View {
             }
         }
         .task(id: model.current?.id) { await load() }
+        .sheet(isPresented: $creating) {
+            if let provider, let slug {
+                NewPullRequestSheet(provider: provider, slug: slug) { pr in
+                    prs.insert(pr, at: 0); selected = pr
+                    NSWorkspace.shared.open(URL(string: pr.url)!)
+                }
+            }
+        }
     }
 
     func load() async {
@@ -63,6 +73,9 @@ struct PRDeepDiveView: View {
     @State private var review = ""
     @State private var reviewing = false
     @State private var posted = false
+    @State private var method: MergeMethod = .merge
+    @State private var merging = false
+    @State private var merged = false
 
     var body: some View {
         ScrollView {
@@ -70,6 +83,15 @@ struct PRDeepDiveView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(pr.title).font(.title2.bold())
                     Text("#\(pr.number) · \(pr.headRef) → \(pr.baseRef) · @\(pr.author)").foregroundStyle(.secondary)
+                }
+                if pr.state == "open" {
+                    HStack {
+                        Picker("Method", selection: $method) { ForEach(MergeMethod.supported(by: provider.kind), id: \.self) { Text($0.label).tag($0) } }.frame(width: 190)
+                        Button(merged ? "Merged ✓" : merging ? "Merging…" : "Merge") { merge() }
+                            .buttonStyle(.borderedProminent).tint(Theme.accent)
+                            .disabled(merging || merged || pr.isDraft || MergeMethod.supported(by: provider.kind).isEmpty)
+                            .help(pr.isDraft ? "Mark the pull request ready for review first" : "Merge on \(provider.kind.displayName)")
+                    }
                 }
                 if let d = dive {
                     HStack(alignment: .top, spacing: 12) {
@@ -116,6 +138,11 @@ struct PRDeepDiveView: View {
         reviewing = true; review = ""; posted = false
         Task { defer { reviewing = false }
             do { review = try await agent.complete(AgentTask(prompt: PRAnalyzer.reviewPrompt(d), workingDirectory: repo.url, maxTurns: 8)).text } catch { review = "Review failed: \(error.localizedDescription)" } }
+    }
+    func merge() {
+        merging = true
+        Task { defer { merging = false }
+            do { try await provider.merge(repo: pr.repo, number: pr.number, method: method.rawValue); merged = true } catch { model.report(error) } }
     }
     func post() { Task { do { try await provider.comment(repo: pr.repo, number: pr.number, body: review + "\n\n---\n_Reviewed with Committo_"); posted = true } catch { model.report(error) } } }
 }

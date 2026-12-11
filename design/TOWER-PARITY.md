@@ -60,28 +60,28 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 |---|---|---|---|
 | Open / recent repos | ✅ switcher, popover, ⌘K, pins and groups (rename, ungroup, remove with Undo) | none | done |
 | Multiple windows / tabs | ✅ ⌘N or "Open in New Window"; each window has its own repository, titled by name | Tabs (windows only) | done |
-| Clone | ✅ incl. LFS size prompt (on-demand clones) and git-lfs install offer | Pick from account repo lists | P1 |
+| Clone | ✅ incl. LFS size prompt (on-demand clones), git-lfs install offer, and picking from your GitHub/GitLab repositories (all pages, search, HTTPS or SSH) | — | — |
 | Add existing folder / init | ✅ | — | — |
-| Status, stage, discard | ✅ incl. line/hunk staging | Folder tree view | P1 |
+| Status, stage, discard | ✅ incl. line/hunk staging; flat list or folder tree (single-child folders joined, stage or unstage a whole folder, remembered) | — | — |
 | Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
 | Signing | ✅ SSH key file, 1Password (op-ssh-sign), GPG; diagnosis, public key upload to GitHub/GitLab (SSH and GPG) | — | — |
-| Fetch / pull / push | ✅ incl. lease, pull strategies | Push several branches at once | P2 |
+| Fetch / pull / push | ✅ incl. lease, pull strategies, push several branches at once (new and ahead branches ticked, behind and diverged ones listed but never forced) | — | — |
 | History graph | ✅ paging and filters, content search (`-S` text / `-G` regex), filters remembered per repo | — | — |
 | Commit details / diff | ✅ unified or side-by-side (changed span highlighted), image diff with side by side / swipe / onion skin, compare two branches (commits each lacks, files, merge from there) | Word-level diff across wrapped lines | P2 |
-| File history / blame | ✅ | Blame ignoring whitespace/moves (`-w -M -C`) | P2 |
+| File history / blame | ✅ blame options: ignore whitespace, follow moved or copied lines, skip `.git-blame-ignore-revs` | — | — |
 | Branches | ✅ create/switch/rename/delete, remote tracking, switch sheet (carry / stash / discard with snapshot, per-file outcome and conflicts) on every switch path, detached-HEAD banner (save to branch, back to last branch), set/unset upstream | Drag-and-drop merge/rebase | P2 |
 | Merge / rebase | ✅ merge preview sheet: merge commit / fast-forward only / squash / rebase, before/after graph, files with result diff, conflicts with region counts, from Branches (menu, drag onto current), History and ⌘K | Provider-side merge options and ruleset locks (§7.6) | P2 |
 | Conflict resolution | ✅ banner, built-in 3-way merge editor (per-hunk choices, edit, AI suggestion, undo resolution), mine/theirs, mark resolved, external tool | — | — |
 | Interactive rebase | ✅ incl. fixup/squash commits from History and the composer | Rebase `--onto` | P2 |
 | Cherry-pick / revert | ✅ one or many (⌘/⇧-click in History), order, `-x`, no-commit, merge parent, conflicts to the banner, undo | — | — |
-| Reset / undo / reflog | ✅ | Undo beyond the last history change | P1 |
+| Reset / undo / reflog | ✅ undo history: go back several steps at once from the branch's reflog (local changes kept), Redo in the notice | — | — |
 | Stash | ✅ | Stash individual hunks | P2 |
 | Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice) | — | — |
 | Remotes | ✅ list with fetch/push URLs; add / rename / remove (names the tracking branches affected) / change fetch or push URL, validated as you type; prune on fetch per remote; fetch one remote | — | — |
 | Submodules | ✅ Branches › Submodules: path, URL (flags a changed URL), recorded vs checked-out commit, modified / untracked / not-initialised badges; init + update recursively (per-submodule progress, failures listed with Retry), sync URLs, open in Committo, reveal in Finder | Add / remove submodule; keep in step on pull and switch | P2 |
 | Worktrees | ✅ list, open, agent dispatch; add (new branch, existing branch, commit), lock with reason, move, remove that protects uncommitted changes, prune missing folders | — | — |
 | Git LFS | ✅ Branches › Git LFS: track (lockable) / untrack patterns via `git lfs track/untrack`, set up the filter in a clone, download missing files with per-file progress, locks list with lock / unlock and confirmed force-unlock; git-lfs missing is said plainly with Install (Homebrew) / copy command; after an on-demand clone a notice gives the LFS size and offers the download | `git lfs prune` | P2 |
-| Pull requests | 🟡 GitHub/GitLab list and review | Create PR from branch, merge, Bitbucket (M3) | P1 |
+| Pull requests | 🟡 GitHub/GitLab list and review; create from a branch (title and body suggested from its commits, push first when needed, draft); merge with the methods the provider supports | Bitbucket, issues, inline review comments (M3) | P1 |
 | Working-copy extras | ✅ clean with a dry-run checklist and sizes (untracked / ignored / folders), rename/move/delete, restore a file from a commit (in place or as a new file); snapshots first, Undo and Time Machine restore | — | — |
 | External diff/merge tools | ✅ merge tool for conflicts; external diff tool (FileMerge, Kaleidoscope, Beyond Compare, VS Code, Cursor, Zed, DeltaWalker or a custom command) from any diff | — | — |
 | Identities / config | ✅ identity profiles (name, email, signing) applied per repository, suggested by remote or folder; hooks view with turn off/on and skip once for a commit or push | Config aliases | P2 |

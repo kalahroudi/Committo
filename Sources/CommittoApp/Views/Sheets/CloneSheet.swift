@@ -14,6 +14,13 @@ struct CloneSheet: View {
     @State private var sshToHTTPS = false
     @State private var lfs = 0
     @FocusState private var focused: Bool
+    @State private var fromAccount = false
+    @State private var accountID: String?
+    @State private var remoteRepos: [RemoteRepo] = []
+    @State private var query = ""
+    @State private var loadingRepos = false
+    @State private var repoError: String?
+    @State private var useSSH = false
 
     var name: String { url.split(separator: "/").last.map { String($0).replacingOccurrences(of: ".git", with: "") } ?? "" }
     var destination: URL { URL(fileURLWithPath: parentPath).appendingPathComponent(name) }
@@ -23,8 +30,13 @@ struct CloneSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Clone repository").font(.title3.weight(.semibold))
-            TextField("https://github.com/owner/repo.git or git@github.com:owner/repo.git", text: $url)
-                .textFieldStyle(.roundedBorder).focused($focused)
+            if !model.accounts.isEmpty {
+                Picker("Source", selection: $fromAccount) { Text("URL").tag(false); Text("My repositories").tag(true) }.pickerStyle(.segmented).labelsHidden()
+            }
+            if fromAccount { accountPicker } else {
+                TextField("https://github.com/owner/repo.git or git@github.com:owner/repo.git", text: $url)
+                    .textFieldStyle(.roundedBorder).focused($focused)
+            }
             HStack {
                 Text("Into").foregroundStyle(.secondary)
                 Text(destination.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).lineLimit(1).truncationMode(.middle)
@@ -52,6 +64,54 @@ struct CloneSheet: View {
             focused = true
             if let s = NSPasteboard.general.string(forType: .string), s.hasPrefix("https://") || s.hasPrefix("git@"), s.count < 300 { url = s.trimmingCharacters(in: .whitespacesAndNewlines) }
         }
+    }
+
+    var shown: [RemoteRepo] { RepoList.filter(remoteRepos, query: query) }
+
+    @ViewBuilder var accountPicker: some View {
+        HStack {
+            Picker("Account", selection: $accountID) {
+                ForEach(model.accounts) { Text("\($0.provider.displayName) · \($0.username)").tag(Optional($0.id)) }
+            }.labelsHidden()
+            Toggle("SSH", isOn: $useSSH).toggleStyle(.checkbox).help("Clone with git@ instead of https")
+        }
+        TextField("Search by name, owner, description or language", text: $query).textFieldStyle(.roundedBorder).focused($focused)
+        Group {
+            if loadingRepos { HStack { ProgressView().controlSize(.small); Text("Loading repositories…").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, minHeight: 160) }
+            else if let repoError { Text(repoError).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 160) }
+            else if shown.isEmpty { Text(remoteRepos.isEmpty ? "No repositories on this account." : "Nothing matches.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 160) }
+            else {
+                List(shown.prefix(200)) { r in
+                    HStack(spacing: 8) {
+                        Image(systemName: r.isPrivate ? "lock.fill" : "book.closed").foregroundStyle(.secondary).frame(width: 16)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(r.fullName).lineLimit(1)
+                            if let d = r.description, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                        Spacer()
+                        Text(r.updatedAt.relative).font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    .frame(minHeight: 26).contentShape(Rectangle())
+                    .listRowBackground(url == address(r) ? Color.accentColor.opacity(0.2) : Color.clear)
+                    .onTapGesture { url = address(r) }
+                }.listStyle(.plain).frame(height: 200)
+            }
+        }
+        .task(id: accountID) { await loadRepos() }
+        .onAppear { if accountID == nil { accountID = model.accounts.first?.id } }
+        if !url.isEmpty { Text(url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+    }
+
+    func address(_ r: RemoteRepo) -> String { useSSH ? (r.sshURL ?? r.cloneURL) : r.cloneURL }
+
+    func loadRepos() async {
+        guard let acct = model.accounts.first(where: { $0.id == accountID }) else { return }
+        loadingRepos = true; repoError = nil; remoteRepos = []
+        defer { loadingRepos = false }
+        guard let token = await AccountStore.shared.resolveToken(for: acct), let p = Providers.make(for: acct, token: token) else {
+            repoError = "\(acct.provider.displayName) repository lists aren't supported yet. Paste a URL instead."; return
+        }
+        do { remoteRepos = try await p.repositories(limit: 1000) } catch { repoError = error.localizedDescription }
     }
 
     func choose() {

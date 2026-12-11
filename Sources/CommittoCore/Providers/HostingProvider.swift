@@ -132,11 +132,16 @@ public struct GitHubProvider: HostingProvider {
     public func isForkReady(fullName: String) async throws -> Bool {
         do { _ = try await HTTP.json(request("/repos/\(fullName)")); return true } catch let e as ProviderError where e.status == 404 { return false }
     }
+    func repositoriesRequest(page: Int, perPage: Int) -> URLRequest {
+        request("/user/repos?sort=pushed&per_page=\(perPage)&page=\(page)")
+    }
     public func repositories(limit: Int) async throws -> [RemoteRepo] {
-        try await HTTP.json(request("/user/repos?sort=pushed&per_page=\(min(limit, 100))")).array?.map {
-            RemoteRepo(fullName: $0["full_name"]?.string ?? "", cloneURL: $0["clone_url"]?.string ?? "", htmlURL: $0["html_url"]?.string ?? "", description: $0["description"]?.string,
-                       isPrivate: $0["private"]?.bool ?? false, updatedAt: HTTP.date($0["pushed_at"]?.string), language: $0["language"]?.string, stars: $0["stargazers_count"]?.int ?? 0)
-        } ?? []
+        try await RepoPaging.collect(limit: limit) { page, perPage in
+            try await HTTP.json(repositoriesRequest(page: page, perPage: perPage)).array?.map {
+                RemoteRepo(fullName: $0["full_name"]?.string ?? "", cloneURL: $0["clone_url"]?.string ?? "", htmlURL: $0["html_url"]?.string ?? "", description: $0["description"]?.string,
+                           isPrivate: $0["private"]?.bool ?? false, updatedAt: HTTP.date($0["pushed_at"]?.string), language: $0["language"]?.string, stars: $0["stargazers_count"]?.int ?? 0)
+            } ?? []
+        }
     }
     public func pullRequests(repo: String, state: String) async throws -> [PullRequest] {
         try await HTTP.json(request("/repos/\(repo)/pulls?state=\(state)&per_page=50")).array?.map { pr($0, repo: repo) } ?? []
@@ -153,11 +158,17 @@ public struct GitHubProvider: HostingProvider {
     public func comment(repo: String, number: Int, body: String) async throws {
         _ = try await HTTP.json(request("/repos/\(repo)/issues/\(number)/comments", method: "POST", body: ["body": .string(body)]))
     }
+    func createPullRequestRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) -> URLRequest {
+        request("/repos/\(repo)/pulls", method: "POST", body: ["title": .string(title), "body": .string(body), "head": .string(head), "base": .string(base), "draft": .bool(draft)])
+    }
+    func mergeRequest(repo: String, number: Int, method: String) -> URLRequest {
+        request("/repos/\(repo)/pulls/\(number)/merge", method: "PUT", body: ["merge_method": .string(method)])
+    }
     public func createPullRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
-        pr(try await HTTP.json(request("/repos/\(repo)/pulls", method: "POST", body: ["title": .string(title), "body": .string(body), "head": .string(head), "base": .string(base), "draft": .bool(draft)])), repo: repo)
+        pr(try await HTTP.json(createPullRequestRequest(repo: repo, title: title, body: body, head: head, base: base, draft: draft)), repo: repo)
     }
     public func merge(repo: String, number: Int, method: String) async throws {
-        _ = try await HTTP.json(request("/repos/\(repo)/pulls/\(number)/merge", method: "PUT", body: ["merge_method": .string(method)]))
+        _ = try await HTTP.json(mergeRequest(repo: repo, number: number, method: method))
     }
 }
 
@@ -209,10 +220,15 @@ public struct GitLabProvider: HostingProvider {
         if st == "failed" { throw ProviderError(message: "GitLab could not finish creating the fork.") }
         return st == nil || st == "none" || st == "finished"
     }
+    func repositoriesRequest(page: Int, perPage: Int) -> URLRequest {
+        request("/projects?membership=true&order_by=last_activity_at&per_page=\(perPage)&page=\(page)")
+    }
     public func repositories(limit: Int) async throws -> [RemoteRepo] {
-        try await HTTP.json(request("/projects?membership=true&order_by=last_activity_at&per_page=\(min(limit, 100))")).array?.map {
-            RemoteRepo(fullName: $0["path_with_namespace"]?.string ?? "", cloneURL: $0["http_url_to_repo"]?.string ?? "", htmlURL: $0["web_url"]?.string ?? "", description: $0["description"]?.string,
-                       isPrivate: $0["visibility"]?.string != "public", updatedAt: HTTP.date($0["last_activity_at"]?.string), language: nil, stars: $0["star_count"]?.int ?? 0) } ?? []
+        try await RepoPaging.collect(limit: limit) { page, perPage in
+            try await HTTP.json(repositoriesRequest(page: page, perPage: perPage)).array?.map {
+                RemoteRepo(fullName: $0["path_with_namespace"]?.string ?? "", cloneURL: $0["http_url_to_repo"]?.string ?? "", htmlURL: $0["web_url"]?.string ?? "", description: $0["description"]?.string,
+                           isPrivate: $0["visibility"]?.string != "public", updatedAt: HTTP.date($0["last_activity_at"]?.string), language: nil, stars: $0["star_count"]?.int ?? 0) } ?? []
+        }
     }
     public func pullRequests(repo: String, state: String) async throws -> [PullRequest] {
         try await HTTP.json(request("/projects/\(enc(repo))/merge_requests?state=\(state == "open" ? "opened" : state)&per_page=50")).array?.map { mr($0, repo: repo) } ?? []
@@ -232,10 +248,17 @@ public struct GitLabProvider: HostingProvider {
     public func comment(repo: String, number: Int, body: String) async throws {
         _ = try await HTTP.json(request("/projects/\(enc(repo))/merge_requests/\(number)/notes", method: "POST", body: ["body": .string(body)]))
     }
+    func createPullRequestRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) -> URLRequest {
+        request("/projects/\(enc(repo))/merge_requests", method: "POST", body: ["title": .string(draft ? "Draft: \(title)" : title), "description": .string(body), "source_branch": .string(head), "target_branch": .string(base)])
+    }
+    func mergeRequest(repo: String, number: Int, method: String) -> URLRequest {
+        request("/projects/\(enc(repo))/merge_requests/\(number)/merge", method: "PUT", body: ["squash": .bool(method == "squash")])
+    }
     public func createPullRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
-        mr(try await HTTP.json(request("/projects/\(enc(repo))/merge_requests", method: "POST", body: ["title": .string(draft ? "Draft: \(title)" : title), "description": .string(body), "source_branch": .string(head), "target_branch": .string(base)])), repo: repo)
+        mr(try await HTTP.json(createPullRequestRequest(repo: repo, title: title, body: body, head: head, base: base, draft: draft)), repo: repo)
     }
     public func merge(repo: String, number: Int, method: String) async throws {
-        _ = try await HTTP.json(request("/projects/\(enc(repo))/merge_requests/\(number)/merge", method: "PUT", body: ["squash": .bool(method == "squash")]))
+        guard method != "rebase" else { throw ProviderError(message: "GitLab can't rebase-merge through its API. Use merge or squash.") }
+        _ = try await HTTP.json(mergeRequest(repo: repo, number: number, method: method))
     }
 }
