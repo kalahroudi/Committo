@@ -65,7 +65,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Status, stage, discard | ✅ incl. line/hunk staging; flat list or folder tree (single-child folders joined, stage or unstage a whole folder, remembered) | — | — |
 | Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
 | Signing | ✅ SSH key file, 1Password (op-ssh-sign), GPG; diagnosis, public key upload to GitHub/GitLab (SSH and GPG) | — | — |
-| Fetch / pull / push | ✅ incl. lease, pull strategies | Push several branches at once | P2 |
+| Fetch / pull / push | ✅ incl. lease, pull strategies, push several branches at once (new and ahead branches ticked, behind and diverged ones listed but never forced) | — | — |
 | History graph | ✅ paging and filters, content search (`-S` text / `-G` regex), filters remembered per repo | — | — |
 | Commit details / diff | ✅ unified or side-by-side (changed span highlighted), image diff with side by side / swipe / onion skin, compare two branches (commits each lacks, files, merge from there) | Word-level diff across wrapped lines | P2 |
 | File history / blame | ✅ blame options: ignore whitespace, follow moved or copied lines, skip `.git-blame-ignore-revs` | — | — |

@@ -80,6 +80,7 @@ final class AppModel {
     var resolvedConflicts: [String] = []
     /// Working-copy extras (`AppModel+WorkingCopy.swift`): clean sheet, rename/move/delete, restore from a commit, multi-pick.
     var showClean = false
+    var showPushBranches = false
     var fileAction: FileActionTarget?
     var restoreFile: RestoreFileTarget?
     var multiPick: MultiPickRequest?
