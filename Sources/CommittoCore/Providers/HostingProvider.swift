@@ -153,11 +153,17 @@ public struct GitHubProvider: HostingProvider {
     public func comment(repo: String, number: Int, body: String) async throws {
         _ = try await HTTP.json(request("/repos/\(repo)/issues/\(number)/comments", method: "POST", body: ["body": .string(body)]))
     }
+    func createPullRequestRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) -> URLRequest {
+        request("/repos/\(repo)/pulls", method: "POST", body: ["title": .string(title), "body": .string(body), "head": .string(head), "base": .string(base), "draft": .bool(draft)])
+    }
+    func mergeRequest(repo: String, number: Int, method: String) -> URLRequest {
+        request("/repos/\(repo)/pulls/\(number)/merge", method: "PUT", body: ["merge_method": .string(method)])
+    }
     public func createPullRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
-        pr(try await HTTP.json(request("/repos/\(repo)/pulls", method: "POST", body: ["title": .string(title), "body": .string(body), "head": .string(head), "base": .string(base), "draft": .bool(draft)])), repo: repo)
+        pr(try await HTTP.json(createPullRequestRequest(repo: repo, title: title, body: body, head: head, base: base, draft: draft)), repo: repo)
     }
     public func merge(repo: String, number: Int, method: String) async throws {
-        _ = try await HTTP.json(request("/repos/\(repo)/pulls/\(number)/merge", method: "PUT", body: ["merge_method": .string(method)]))
+        _ = try await HTTP.json(mergeRequest(repo: repo, number: number, method: method))
     }
 }
 
@@ -232,10 +238,17 @@ public struct GitLabProvider: HostingProvider {
     public func comment(repo: String, number: Int, body: String) async throws {
         _ = try await HTTP.json(request("/projects/\(enc(repo))/merge_requests/\(number)/notes", method: "POST", body: ["body": .string(body)]))
     }
+    func createPullRequestRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) -> URLRequest {
+        request("/projects/\(enc(repo))/merge_requests", method: "POST", body: ["title": .string(draft ? "Draft: \(title)" : title), "description": .string(body), "source_branch": .string(head), "target_branch": .string(base)])
+    }
+    func mergeRequest(repo: String, number: Int, method: String) -> URLRequest {
+        request("/projects/\(enc(repo))/merge_requests/\(number)/merge", method: "PUT", body: ["squash": .bool(method == "squash")])
+    }
     public func createPullRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
-        mr(try await HTTP.json(request("/projects/\(enc(repo))/merge_requests", method: "POST", body: ["title": .string(draft ? "Draft: \(title)" : title), "description": .string(body), "source_branch": .string(head), "target_branch": .string(base)])), repo: repo)
+        mr(try await HTTP.json(createPullRequestRequest(repo: repo, title: title, body: body, head: head, base: base, draft: draft)), repo: repo)
     }
     public func merge(repo: String, number: Int, method: String) async throws {
-        _ = try await HTTP.json(request("/projects/\(enc(repo))/merge_requests/\(number)/merge", method: "PUT", body: ["squash": .bool(method == "squash")]))
+        guard method != "rebase" else { throw ProviderError(message: "GitLab can't rebase-merge through its API. Use merge or squash.") }
+        _ = try await HTTP.json(mergeRequest(repo: repo, number: number, method: method))
     }
 }
