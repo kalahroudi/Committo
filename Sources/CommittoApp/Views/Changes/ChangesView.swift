@@ -7,11 +7,14 @@ struct ChangesView: View {
     @State private var diff: FileDiff?
     @State private var loadingDiff = false
     @State private var confirmDiscard: FileChange?
+    @AppStorage("changesAsTree") private var asTree = false
+    @State private var collapsed: [Bool: Set<String>] = [:]
 
     var body: some View {
         ListDetailSplit(key: "changes", listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Changes", subtitle: changesSubtitle, symbol: Pane.changes.symbol) {
+                    IconButton(symbol: asTree ? "list.bullet" : "folder", help: asTree ? "Show as a flat list" : "Show as a folder tree") { asTree.toggle() }
                     if !model.status.isClean {
                         ActionButton(title: "Stage all", symbol: "plus.circle", key: "stage-all", help: "Stage all changes", showTitle: false) { model.stageAllWithProgress() }
                     }
@@ -105,19 +108,38 @@ struct ChangesView: View {
         }
     }
 
+    func folderRow(_ row: ChangeRow, staged: Bool) -> some View {
+        let open = !(collapsed[staged] ?? []).contains(row.node.id)
+        let paths = row.node.filePaths
+        let key = "stage-folder:\(staged):\(row.node.path)"
+        return HStack(spacing: 6) {
+            Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary).frame(width: 14)
+            Image(systemName: "folder.fill").foregroundStyle(.secondary)
+            Text(row.node.name).lineLimit(1).truncationMode(.head)
+            Text("\(row.node.fileCount)").font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            RowAction(symbol: staged ? "minus.circle" : "plus.circle", help: staged ? "Unstage this folder" : "Stage this folder", key: key) {
+                model.perform(staged ? "Unstaging folder" : "Staging folder", key: key) { staged ? try await $0.unstage(paths) : try await $0.stage(paths) }
+            }
+        }
+        .padding(.leading, CGFloat(row.depth) * 14).frame(minHeight: 24).contentShape(Rectangle())
+        .onTapGesture { if open { collapsed[staged, default: []].insert(row.node.id) } else { collapsed[staged, default: []].remove(row.node.id) } }
+    }
+
     @ViewBuilder func fileSection(_ title: String, _ files: [FileChange], staged: Bool, total: Int) -> some View {
         if !files.isEmpty {
             SwiftUI.Section {
-                ForEach(files) { f in
+                ForEach(asTree ? ChangeTree.rows(ChangeTree.build(files), collapsed: collapsed[staged] ?? []) : ChangeTree.flat(files)) { row in
+                    if let f = row.node.change {
                     HStack(spacing: 8) {
                         Text(f.kind.rawValue == "?" ? "U" : f.kind.rawValue).font(.system(size: 10, weight: .bold, design: .monospaced)).frame(width: 16, height: 16)
                             .background(color(f.kind).opacity(0.2), in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(color(f.kind))
-                        fileName(f)
+                        if asTree { Text(row.node.name).lineLimit(1) } else { fileName(f) }
                         Spacer()
                         RowAction(symbol: staged ? "minus.circle" : "plus.circle", help: staged ? "Unstage" : "Stage", key: "stage:\(f.path)") {
                             model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) }
                         }
-                    }.tag(f.id)
+                    }.padding(.leading, CGFloat(row.depth) * 14).tag(f.id)
                     .contextMenu {
                         Button(staged ? "Unstage" : "Stage") { model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) } }
                         if !staged { Button("Discard changes…", role: .destructive) { confirmDiscard = f } }
@@ -137,6 +159,7 @@ struct ChangesView: View {
                         Button("Reveal in Finder", systemImage: "folder") { if let r = model.current { model.reveal(r.url.appendingPathComponent(f.path)) } }
                         Button("Copy path", systemImage: "doc.on.doc") { model.copyToPasteboard(f.path) }
                     }
+                    } else { folderRow(row, staged: staged) }
                 }
             } header: {
                 HStack { Text("\(title) · \(total.formatted())")
