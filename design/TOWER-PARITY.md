@@ -68,7 +68,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Fetch / pull / push | ✅ incl. lease, pull strategies | Push several branches at once | P2 |
 | History graph | ✅ paging and filters, content search (`-S` text / `-G` regex), filters remembered per repo | — | — |
 | Commit details / diff | ✅ unified or side-by-side (changed span highlighted), image diff with side by side / swipe / onion skin, compare two branches (commits each lacks, files, merge from there) | Word-level diff across wrapped lines | P2 |
-| File history / blame | ✅ | Blame ignoring whitespace/moves (`-w -M -C`) | P2 |
+| File history / blame | ✅ blame options: ignore whitespace, follow moved or copied lines, skip `.git-blame-ignore-revs` | — | — |
 | Branches | ✅ create/switch/rename/delete, remote tracking, switch sheet (carry / stash / discard with snapshot, per-file outcome and conflicts) on every switch path, detached-HEAD banner (save to branch, back to last branch), set/unset upstream | Drag-and-drop merge/rebase | P2 |
 | Merge / rebase | ✅ merge preview sheet: merge commit / fast-forward only / squash / rebase, before/after graph, files with result diff, conflicts with region counts, from Branches (menu, drag onto current), History and ⌘K | Provider-side merge options and ruleset locks (§7.6) | P2 |
 | Conflict resolution | ✅ banner, built-in 3-way merge editor (per-hunk choices, edit, AI suggestion, undo resolution), mine/theirs, mark resolved, external tool | — | — |

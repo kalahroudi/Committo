@@ -39,6 +39,10 @@ struct FileHistorySheet: View {
     // Blame tab
     @State private var blameAt: [BlameAnchor] = []          // stack: last is what's shown; empty = working copy / target.rev
     @State private var blame: BlameDisplay?
+    @AppStorage("blameIgnoreWhitespace") private var ignoreWS = false
+    @AppStorage("blameDetectMoves") private var detectMoves = false
+    @AppStorage("blameDetectCopies") private var detectCopies = false
+    @AppStorage("blameUseIgnoreRevs") private var useIgnoreRevs = false
     @State private var blameError: ExplainedError?
     @State private var selectedCommit: Int?
 
@@ -49,7 +53,8 @@ struct FileHistorySheet: View {
     struct BlameAnchor: Equatable { let rev: String; let path: String; let label: String }
     var blameRev: String? { blameAt.last?.rev ?? target.rev }
     var blamePath: String { blameAt.last?.path ?? target.path }
-    var blameKey: String { "\(blameRev ?? "WORKTREE")#\(blamePath)" }
+    var blameOptions: BlameOptions { BlameOptions(ignoreWhitespace: ignoreWS, detectMoves: detectMoves, detectCopies: detectCopies, useIgnoreRevsFile: useIgnoreRevs) }
+    var blameKey: String { "\(blameRev ?? "WORKTREE")#\(blamePath)#\(ignoreWS)\(detectMoves)\(detectCopies)\(useIgnoreRevs)" }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -220,6 +225,13 @@ struct FileHistorySheet: View {
                 Text("At \(String(rev.prefix(7)))").font(.callout.weight(.medium))
             } else { Text("Working copy").font(.callout.weight(.medium)) }
             Spacer()
+            Menu {
+                Toggle("Ignore whitespace changes", isOn: $ignoreWS)
+                Toggle("Follow lines moved within the file", isOn: $detectMoves)
+                Toggle("Follow lines copied from other files", isOn: $detectCopies)
+                Toggle("Skip commits in .git-blame-ignore-revs", isOn: $useIgnoreRevs).disabled(!(model.current?.hasIgnoreRevsFile ?? false))
+            } label: { Image(systemName: blameOptions.isDefault ? "slider.horizontal.3" : "slider.horizontal.below.square.filled.and.square") }
+                .menuStyle(.borderlessButton).fixedSize().help("Blame options")
             if let b = blame, b.key == blameKey {
                 Text("\(b.result.lines.count.formatted()) lines · \(b.result.commits.count.formatted()) commits").font(.caption).foregroundStyle(.secondary)
                 if b.result.isTruncated { Chip(text: "first \(b.result.lines.count.formatted()) lines", symbol: "scissors", tint: .orange) }
@@ -291,7 +303,7 @@ struct FileHistorySheet: View {
         let key = blameKey, path = blamePath, rev = blameRev
         blameError = nil
         do {
-            let result = try await r.blame(path, at: rev)
+            let result = try await r.blame(path, at: rev, options: blameOptions)
             let display = await Task.detached(priority: .userInitiated) { BlameDisplay(key: key, result: result) }.value
             if Task.isCancelled || key != blameKey { return }
             blame = display
