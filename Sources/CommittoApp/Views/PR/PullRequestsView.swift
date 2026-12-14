@@ -10,13 +10,21 @@ struct PullRequestsView: View {
     @State private var slug: String?
     @State private var provider: HostingProvider?
     @State private var creating = false
+    @State private var mode: PRIssueMode = .pulls
 
     var body: some View {
+        if mode == .issues, let provider, let slug, provider.capabilities.contains(.issues) {
+            IssuesView(provider: provider, slug: slug, mode: $mode)
+        } else { pullRequests }
+    }
+
+    var pullRequests: some View {
         ListDetailSplit(key: "pulls", listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Pull Requests", subtitle: slug.map { "\($0) · \(prs.count) open" }, symbol: Pane.pulls.symbol) {
                     if loading { ProgressView().controlSize(.small) }
-                    IconButton(symbol: "plus", help: provider == nil ? "Connect an account first" : "New pull request") { creating = true }
+                    if provider?.capabilities.contains(.issues) == true { PRIssueModePicker(mode: $mode) }
+                    if provider?.capabilities.contains(.createPullRequest) == true { IconButton(symbol: "plus", help: "New pull request") { creating = true } }
                     IconButton(symbol: "arrow.clockwise", help: "Reload") { Task { await load() } }
                 }
                 if let message { EmptyState(symbol: "person.badge.key", title: "Connect an account", message: message) }
@@ -84,7 +92,9 @@ struct PRDeepDiveView: View {
                     Text(pr.title).font(.title2.bold())
                     Text("#\(pr.number) · \(pr.headRef) → \(pr.baseRef) · @\(pr.author)").foregroundStyle(.secondary)
                 }
-                if pr.state == "open" {
+                if let u = URL(string: pr.url) { Link(destination: u) { Label("Open on \(provider.kind.displayName)", systemImage: "arrow.up.forward.square") }.font(.callout) }
+                if provider.capabilities.contains(.editPullRequest) && provider.capabilities.contains(.issues) && pr.state == "open" { LinkIssueButton(pr: pr, provider: provider) }
+                if pr.state == "open" && provider.capabilities.contains(.merge) {
                     HStack {
                         Picker("Method", selection: $method) { ForEach(MergeMethod.supported(by: provider.kind), id: \.self) { Text($0.label).tag($0) } }.frame(width: 190)
                         Button(merged ? "Merged ✓" : merging ? "Merging…" : "Merge") { merge() }
@@ -120,8 +130,8 @@ struct PRDeepDiveView: View {
                             if !review.isEmpty { Text(LocalizedStringKey(review)).textSelection(.enabled) }
                         }
                     }
-                    Text("Files · \(d.files.count)").font(.headline)
-                    ForEach(d.files) { f in HStack { Text(f.filename).font(.system(size: 12, design: .monospaced)).lineLimit(1); Spacer(); ChurnBar(adds: f.additions, dels: f.deletions) } }
+                    ReviewVerdictCard(pr: pr, provider: provider)
+                    PRFilesReview(pr: pr, provider: provider, files: d.files)
                 } else { ProgressView("Analysing…") }
             }.padding(18)
         }

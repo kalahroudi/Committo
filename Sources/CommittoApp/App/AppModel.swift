@@ -37,6 +37,8 @@ final class AppModel {
     /// Verification results for the newest commits of the current repo (signed commits cost a verifier process each).
     var signatures: [String: SignatureInfo] = [:]
     var pane: Pane = .changes
+    /// The agent console: one run at a time, shared by the Agent Lens pane and "Issue to agent".
+    let agentRun = AgentRunModel()
     /// True from opening a repository until its status and history are in: panes show a loading state, not "empty".
     var loading = false
     /// A background refresh is running (shown as a quiet indicator, never blocks input).

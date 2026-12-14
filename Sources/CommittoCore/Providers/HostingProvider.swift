@@ -35,6 +35,20 @@ public protocol HostingProvider: Sendable {
     func isForkReady(fullName: String) async throws -> Bool
     /// Points an open pull request at another base branch (after its parent in a stack merged).
     func updatePullRequestBase(repo: String, number: Int, base: String) async throws
+
+    /// What this provider's API can do here. The UI hides every action a provider can't do (SPEC §7.5).
+    var capabilities: ProviderCapabilities { get }
+    func issues(repo: String, filter: IssueFilter) async throws -> [Issue]
+    func issue(repo: String, number: Int) async throws -> Issue
+    func issueComments(repo: String, number: Int) async throws -> [IssueComment]
+    func createIssue(repo: String, title: String, body: String, labels: [String]) async throws -> Issue
+    func commentOnIssue(repo: String, number: Int, body: String) async throws
+    /// Replaces the pull request's description; used to link an issue ("Closes #n").
+    func updatePullRequestBody(repo: String, number: Int, body: String) async throws
+    func reviewComments(repo: String, number: Int) async throws -> [ReviewComment]
+    /// A comment on one line of the new version of `path` in the pull request.
+    func addReviewComment(repo: String, number: Int, path: String, line: Int, body: String, commitSHA: String) async throws
+    func submitReview(repo: String, number: Int, verdict: ReviewVerdict, body: String) async throws
 }
 
 public extension HostingProvider {
@@ -61,12 +75,30 @@ extension HostingProvider {
         throw ProviderError(message: "Forking is not supported for \(kind.rawValue) yet. Fork in the provider's web UI, then clone your fork.")
     }
     public func isForkReady(fullName: String) async throws -> Bool { true }
+
+    public var capabilities: ProviderCapabilities { [.createPullRequest, .merge, .comment] }
+    public func createPullRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
+        throw ProviderError.unsupported("Creating pull requests", on: kind)
+    }
+    public func merge(repo: String, number: Int, method: String) async throws { throw ProviderError.unsupported("Merging", on: kind) }
+    public func issues(repo: String, filter: IssueFilter) async throws -> [Issue] { throw ProviderError.unsupported("Issues", on: kind) }
+    public func issue(repo: String, number: Int) async throws -> Issue { throw ProviderError.unsupported("Issues", on: kind) }
+    public func issueComments(repo: String, number: Int) async throws -> [IssueComment] { throw ProviderError.unsupported("Issues", on: kind) }
+    public func createIssue(repo: String, title: String, body: String, labels: [String]) async throws -> Issue { throw ProviderError.unsupported("Creating issues", on: kind) }
+    public func commentOnIssue(repo: String, number: Int, body: String) async throws { throw ProviderError.unsupported("Commenting on issues", on: kind) }
+    public func updatePullRequestBody(repo: String, number: Int, body: String) async throws { throw ProviderError.unsupported("Editing a pull request", on: kind) }
+    public func reviewComments(repo: String, number: Int) async throws -> [ReviewComment] { [] }
+    public func addReviewComment(repo: String, number: Int, path: String, line: Int, body: String, commitSHA: String) async throws { throw ProviderError.unsupported("Inline review comments", on: kind) }
+    public func submitReview(repo: String, number: Int, verdict: ReviewVerdict, body: String) async throws { throw ProviderError.unsupported("Submitting a review", on: kind) }
 }
 
 public struct ProviderError: LocalizedError, Sendable {
     public let message: String
     public var status: Int? = nil
     public var errorDescription: String? { message }
+    static func unsupported(_ what: String, on kind: ProviderKind) -> ProviderError {
+        ProviderError(message: "\(what) isn't supported for \(kind.displayName) in Committo. Use the provider's website for this.")
+    }
 }
 
 enum HTTP {
@@ -74,12 +106,19 @@ enum HTTP {
     nonisolated(unsafe) static let iso: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
     nonisolated(unsafe) static let iso2 = ISO8601DateFormatter()
     static func date(_ s: String?) -> Date { s.flatMap { iso.date(from: $0) ?? iso2.date(from: $0) } ?? Date() }
-    static func json(_ req: URLRequest) async throws -> JSONValue {
-        let (d, resp) = try await URLSession.shared.data(for: req)
+    /// How requests reach the network. Tests replace it with a mock server; nothing else should.
+    nonisolated(unsafe) static var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }
+    static func data(_ req: URLRequest) async throws -> Data {
+        let (d, resp) = try await send(req)
         if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
-            let msg = (try? JSONDecoder().decode(JSONValue.self, from: d))?["message"]?.string ?? "HTTP \(h.statusCode)"
+            let j = try? JSONDecoder().decode(JSONValue.self, from: d)
+            let msg = j?["message"]?.string ?? j?["error"]?["message"]?.string ?? j?["error"]?.string ?? "HTTP \(h.statusCode)"
             throw ProviderError(message: msg, status: h.statusCode)
         }
+        return d
+    }
+    static func json(_ req: URLRequest) async throws -> JSONValue {
+        let d = try await data(req)
         return d.isEmpty ? .null : try JSONDecoder().decode(JSONValue.self, from: d)
     }
 }
@@ -89,7 +128,8 @@ public enum Providers {
         switch account.provider {
         case .github: GitHubProvider(host: account.host, token: token)
         case .gitlab: GitLabProvider(host: account.host, token: token)
-        default: nil   // Bitbucket / Azure DevOps / Gitea: auth + clone supported; PR API on the roadmap
+        case .bitbucket: BitbucketProvider(host: account.host, username: account.username, token: token)
+        default: nil   // Azure DevOps / Gitea: auth + clone supported; PR API on the roadmap
         }
     }
 }
