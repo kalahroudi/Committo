@@ -100,7 +100,7 @@ struct BranchesView: View {
     var list: some View {
         List(selection: $selectedStash) {
             SwiftUI.Section { ForEach(model.branches.filter { !$0.isRemote && matches($0) }) { branchRow($0) } }
-                header: { HStack { Text("Local"); Spacer(); GitFlowMenu() } }
+                header: { HStack { Text("Local"); Spacer(); RepoToolsMenu(); GitFlowMenu() } }
             let remote = model.branches.filter { $0.isRemote && matches($0) && !$0.name.hasSuffix("/HEAD") }
             if !remote.isEmpty { SwiftUI.Section("Remote") { ForEach(remote) { branchRow($0) } } }
             if !model.stashes.isEmpty {

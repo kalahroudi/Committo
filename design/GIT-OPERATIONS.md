@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**74 operations.** In the app: 56 done, 8 partly, 10 not yet. Engine (`CommittoCore`): 59 done, 6 basic, 9 not started. Mock: 34 shown, 8 partly, 32 not yet. *App* = reachable from a screen or ⌘K today.
+**75 operations.** In the app: 63 done, 6 partly, 6 not yet. Engine (`CommittoCore`): 66 done, 4 basic, 5 not started. Mock: 34 shown, 8 partly, 33 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -23,6 +23,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Working copy | Create and apply patch | History → Patch, ⌘K Apply patch | W | reverse patch | `patch_create / patch_apply` | no | yes | yes |
 | Stash | Push, apply, pop, drop | Branches | W / D (drop) | drop kept 30 days | `stash_*` | yes | yes | yes |
 | Stash | Stash to branch, show diff | Branches | W | none needed | `stash_branch / stash_show` | no | yes | yes |
+| Stash | Stash individual hunks or lines | Changes diff | W | apply the stash | `stash_hunks` | no | yes | yes |
 | Commit | Commit (template, co-authors, signoff, sign, empty) | Changes | W | Undo | `commit` | yes | yes | yes |
 | Commit | Amend (message, add files, keep message) | Changes | D if pushed | Undo | `amend` | yes | yes | yes |
 | Commit | Fixup / squash commit for autosquash | History menu / Changes options | W | Undo | `commit_fixup` | yes | yes | yes |
@@ -33,7 +34,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Branches | Set or unset upstream | Branches → Remotes | W | set again | `branch_upstream` | no | yes | yes |
 | Branches | Switch, carrying, stashing or discarding changes | Switch sheet | W / D | snapshot restore | `switch` | yes | yes | yes |
 | Branches | Detached HEAD: save to branch, go back | Banner | W | none needed | `head_save / head_return` | yes | yes | yes |
-| Branches | Orphan branch | Advanced | W | delete | `branch_orphan` | no | no | no |
+| Branches | Orphan branch | Branches → ⋯ menu, ⌘K | W | go back (snapshot if files removed) | `branch_orphan` | no | yes | yes |
 | History rewrite | Merge: fast-forward, merge commit, squash | Merge preview | W | Undo | `merge` | yes | yes | yes |
 | History rewrite | Continue, skip, abort any operation in progress | Banner | W | n/a | `op_continue / op_skip / op_abort` | yes | yes | yes |
 | History rewrite | Rebase onto a branch (autostash) | Branches | D if pushed | Undo | `rebase` | yes | yes | yes |
@@ -65,18 +66,18 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Inspect | Stats, contributors, describe | Insights | R | n/a | `stats` | yes | yes | yes |
 | Tags | Create: lightweight, annotated, signed | Tag sheet | W | delete | `tag_create` | yes | yes | yes |
 | Tags | Push, delete, move | Branches → Tags | D | restore 30 days | `tag_push / tag_delete / tag_move` | yes | yes | yes |
-| Extras | Submodules: add, update, sync, remove | Branches → Submodules | W | reverse | `submodule_*` | partial | partial | partial |
+| Extras | Submodules: add, update, sync, remove | Branches → Submodules | W | reverse | `submodule_*` | partial | yes | yes |
 | Extras | Submodule list: URL, recorded vs checked-out commit, dirty or uninitialised, open in Committo, reveal in Finder | Branches → Submodules | R | n/a | `submodule_list` | no | yes | yes |
-| Extras | Initialise submodules in an existing clone; keep them in step on pull and switch | Branches → Submodules | W | deinit | `submodule_init` | no | partial | partial |
+| Extras | Initialise submodules in an existing clone; keep them in step on pull and switch | Branches → Submodules | W | deinit | `submodule_init` | no | yes | yes |
 | Extras | Worktrees: add, remove, lock, prune | Branches → Worktrees | W | re-add | `worktree_*` | yes | yes | yes |
 | Extras | LFS: track, pull, lock | Branches → Git LFS | W | untrack | `lfs_*` | partial | yes | yes |
-| Extras | LFS in an existing repo: fetch missing files, prune old ones, list locks | Branches → Git LFS | W | refetch | `lfs_fetch` / `lfs_prune` | no | partial | partial |
-| Extras | Sparse checkout, partial clone | Clone sheet | W | reset sparse set | `sparse_*` | no | no | no |
+| Extras | LFS in an existing repo: fetch missing files, prune old ones, list locks | Branches → Git LFS | W | refetch | `lfs_fetch` / `lfs_prune` | no | yes | yes |
+| Extras | Sparse checkout, partial clone | Clone sheet, Branches → ⋯ menu (sparse set on an existing repo) | W | reset sparse set | `sparse_*` | no | partial | partial |
 | Extras | Hooks: view, turn off and on, skip once for a commit or push | Identity & Hooks sheet, Commit options, Push sheet | W | turn back on | `hooks_*` | no | yes | yes |
 | Extras | Identity profiles per repository: name, email, signing; suggested by remote or folder | Settings → Identities, Identity & Hooks sheet | W | use global identity | `config_*` | partial | yes | yes |
-| Extras | Config: aliases | Settings | W | revert | `config_*` | no | no | no |
+| Extras | Config: aliases | Settings → Aliases | W | remove or edit it | `config_*` | no | yes | yes |
 | Extras | Signing: SSH, GPG, 1Password | Settings → Signing | W | turn off | `signing_*` | yes | yes | yes |
-| Extras | Maintenance: gc, repack, prune, fsck | Repo settings | W | n/a | `maintenance` | no | no | no |
+| Extras | Maintenance: gc, repack, prune, fsck | Branches → ⋯ menu, ⌘K | W / D (gc, prune) | n/a | `maintenance` | no | yes | yes |
 | Extras | git-flow: set up, start and finish feature / release / hotfix, undo a finish | Branches → git-flow menu, ⌘K | W | undo in the notice | `flow_*` | partial | yes | yes |
 | Extras | Export: ZIP, patch, bundle | History menu | R | n/a | `export` | no | partial | partial |
 | Extras | Notes (git notes), mailmap, attributes | Advanced | W | revert | `notes_* / config_set` | no | no | no |

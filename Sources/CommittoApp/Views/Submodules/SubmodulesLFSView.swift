@@ -6,6 +6,7 @@ import CommittoCore
 /// and state; update (recursive), sync URLs, open in Committo, reveal in Finder. Hidden when there are none.
 struct SubmodulesSection: View {
     @Environment(AppModel.self) var model
+    @State private var follows = false
 
     var body: some View {
         if !model.submodules.isEmpty {
@@ -18,10 +19,16 @@ struct SubmodulesSection: View {
                         RowAction(symbol: "link.badge.plus", help: "Sync URLs: copy .gitmodules URLs into this clone", key: "submodule-sync") { model.syncSubmodules() }
                     }
                     RowAction(symbol: "arrow.down.circle", help: "Init and update all submodules (recursive)", key: AppModel.submoduleKey(nil)) { model.updateSubmodules() }
+                    RowAction(symbol: "plus", help: "Add a submodule…", key: "submodule-add") { model.repoTool = .addSubmodule }
+                    RowAction(symbol: follows ? "link.circle.fill" : "link.circle", help: follows ? "Pull and switch keep submodules in step (click to turn off)" : "Keep submodules in step when you pull or switch (click to turn on)", key: "submodule-follow") { model.setSubmodulesFollow(!follows) }
                 }
             }
+            .task(id: model.current?.url.path ?? "") { await loadFollow() }
+            .onChange(of: model.ops.isRunning("submodule-follow")) { _, r in if !r { Task { await loadFollow() } } }
         }
     }
+
+    func loadFollow() async { follows = await model.current?.submodulesFollow() ?? false }
 
     func row(_ s: Submodule) -> some View {
         HStack(spacing: 8) {
@@ -100,6 +107,7 @@ struct SubmodulesSection: View {
         Divider()
         Button("Open in Committo", systemImage: "arrow.up.forward.app") { model.openSubmodule(s) }.disabled(!s.initialised)
         Button("Reveal in Finder", systemImage: "folder") { model.revealSubmodule(s) }
+        Button("Remove…", systemImage: "trash", role: .destructive) { model.repoTool = .removeSubmodule(s) }
         Divider()
         if let u = s.url { Button("Copy URL", systemImage: "doc.on.doc") { model.copyToPasteboard(u) } }
         if let c = s.recorded { Button("Copy Recorded Commit", systemImage: "number") { model.copyToPasteboard(c) } }
@@ -135,6 +143,7 @@ struct LFSSection: View {
             HStack(spacing: 2) {
                 Text("Git LFS"); Spacer()
                 if installed {
+                    RowAction(symbol: "trash.slash", help: "Clean up old local LFS files…", key: "lfs-prune") { model.repoTool = .lfsPrune }
                     RowAction(symbol: "lock", help: "Lock a file…", key: "lfs-lock-pick") { model.pickFileToLock() }
                     RowAction(symbol: "plus", help: "Track files with LFS…", key: "lfs-track") { model.lfsTrackRequest = LFSTrackRequest() }
                 }

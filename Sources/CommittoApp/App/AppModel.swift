@@ -47,6 +47,10 @@ final class AppModel {
     var showPalette = false
     var showClone = false
     var showStash = false
+    /// Repository tool sheets (add / remove submodule, orphan branch, maintenance, sparse checkout, LFS clean-up).
+    var repoTool: RepoToolSheet?
+    /// Last result of each maintenance task in the open repository.
+    var maintenanceReports: [MaintenanceTask: MaintenanceReport] = [:]
     var showRepoSwitcher = false
     /// Folder waiting to be set up as a repository (Add Project sheet).
     var addProject: IdentifiableURL?
@@ -167,7 +171,7 @@ final class AppModel {
             current = GitRepository(url: url)
             history.reset(for: current)
             status = RepoStatus(); branches = []; stashes = []; tags = []; worktrees = []; reflog = []; lens = []; inProgress = nil
-            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil; gitFlow = nil; identity = nil; hooksInfo = nil; bisect = nil
+            remotes = []; detached = nil; submodules = []; lfs = nil; lfsLocks = nil; gitFlow = nil; maintenanceReports = [:]; identity = nil; hooksInfo = nil; bisect = nil
             signatures = [:]; lastFetch = nil; loading = true; fileHistory = nil; selectedFile = nil
         }
         if show { openMainWindow?(); closePopover?() }

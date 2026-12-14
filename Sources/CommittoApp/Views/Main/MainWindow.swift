@@ -46,6 +46,7 @@ struct MainWindow: View {
         .sheet(item: $model.tagSheet) { TagSheet(request: $0) }
         .sheet(item: $model.remoteSheet) { RemoteSheet(request: $0) }
         .sheet(item: $model.lfsTrackRequest) { LFSTrackSheet(request: $0) }
+        .sheet(item: $model.repoTool) { RepoToolSheets.view($0) }
         .sheet(item: $model.forkSheet) { mode in
             if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
         }
