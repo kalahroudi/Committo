@@ -71,7 +71,9 @@ public enum RangeDiffParser {
 extension GitRepository {
     /// Compares two series of commits, each given as a range (`base..tip`) or as `base tip` pairs resolved by the caller.
     public func rangeDiff(old oldRange: String, new newRange: String) async throws -> RangeDiffResult {
-        let text = try await git(["range-diff", "--no-color", "--no-dual-color", "--end-of-options", oldRange, newRange])
+        // Older git rejects --end-of-options here, so refuse option-looking input instead.
+        guard !oldRange.hasPrefix("-"), !newRange.hasPrefix("-") else { throw ScrubError.badPath(oldRange.hasPrefix("-") ? oldRange : newRange) }
+        let text = try await git(["range-diff", "--no-color", "--no-dual-color", oldRange, newRange])
         return RangeDiffResult(entries: RangeDiffParser.parse(text))
     }
 
