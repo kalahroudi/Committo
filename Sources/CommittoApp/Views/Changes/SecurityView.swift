@@ -15,6 +15,7 @@ struct SecurityView: View {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Security", subtitle: scanned ? "\(findings.count) finding\(findings.count == 1 ? "" : "s") in uncommitted changes" : "Scanning…", symbol: Pane.security.symbol) {
                     if scanning { ProgressView().controlSize(.small) }
+                    IconButton(symbol: "eraser", help: "Remove a file or secret from all history…") { model.scrubRequest = ScrubRequest() }
                     IconButton(symbol: "arrow.clockwise", help: "Scan again") { Task { await scan() } }.disabled(scanning)
                 }
                 if !findings.isEmpty {
@@ -63,6 +64,8 @@ struct SecurityView: View {
                                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         Card { Label(f.advice, systemImage: "lightbulb").font(.callout) }
+                        Button("Remove \(f.file) from all history…", systemImage: "eraser") { model.scrubRequest = ScrubRequest(paths: f.file) }
+                            .help("Rewrites history so this file was never committed (a backup is saved first)")
                         if let prompt = f.fixPrompt {
                             Button("Copy fix prompt for an agent", systemImage: "doc.on.doc") { model.copyToPasteboard(prompt) }
                         }

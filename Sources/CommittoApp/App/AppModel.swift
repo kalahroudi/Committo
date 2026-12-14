@@ -80,6 +80,11 @@ final class AppModel {
     var mergeRequest: MergeRequest?
     /// Branch comparison sheet (`Views/Sheets/CompareSheet.swift`).
     var compareRequest: CompareRequest?
+    /// Range-diff sheet and remove-from-history sheet (`Views/Sheets/HistoryToolsViews.swift`).
+    var rangeDiffRequest: RangeDiffRequest?
+    var scrubRequest: ScrubRequest?
+    /// Branch dropped onto another in Branches: the merge / rebase choices.
+    var branchDrop: BranchDropRequest?
     /// A commit message prepared by an operation (squash); the commit box takes it once.
     var preparedMessage: String?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.
@@ -346,7 +351,7 @@ final class AppModel {
 
     /// After history was rewritten (interactive rebase, continued rebase): if those commits were already pushed, offer a
     /// lease push on the remote SHA seen before the rewrite (`expected`), or the last fetched one.
-    func offerLeasePushIfRewritten(_ r: GitRepository, expected: String? = nil, title: String, details: String? = nil) async {
+    func offerLeasePushIfRewritten(_ r: GitRepository, expected: String? = nil, title: String, details: String? = nil, extraActions: [NoticeAction] = []) async {
         guard let target = try? await r.pushTarget(), await r.upstream() != nil,
               let p = try? await r.pushPreview(remote: target.remote, remoteBranch: target.branch, expectedRemote: expected, fetch: false),
               p.needsForce, let tip = p.remoteHead else { return }
@@ -354,7 +359,7 @@ final class AppModel {
         ops.post(Notice(kind: .info, title: title,
                         suggestion: "These commits were already on \(target.remote)/\(target.branch). Push with lease to replace the \(n) old commit\(n == 1 ? "" : "s") there.",
                         details: details, actions: [NoticeAction(title: "Push with lease…") { [weak self] in
-                            self?.showPushOptions(lease: true, remote: target.remote, branch: target.branch, expected: tip) }]))
+                            self?.showPushOptions(lease: true, remote: target.remote, branch: target.branch, expected: tip) }] + extraActions))
     }
     func undo() { undo(steps: 1) }
 

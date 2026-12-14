@@ -139,6 +139,7 @@ struct GeneralTab: View {
                 Text("Every 5 minutes").tag(5); Text("Every 10 minutes").tag(10); Text("Every 30 minutes").tag(30); Text("Never").tag(-1)
             }
             DiffToolSetting()
+            RerereSetting()
             LabeledContent("Large-project engine") {
                 Text(Engine.locate().map { "Found: \(($0 as NSString).lastPathComponent)" } ?? "Not found (using plain git)").foregroundStyle(.secondary)
             }

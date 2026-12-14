@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**76 operations.** In the app: 65 done, 6 partly, 5 not yet. Engine (`CommittoCore`): 68 done, 4 basic, 4 not started. Mock: 35 shown, 8 partly, 33 not yet. *App* = reachable from a screen or ⌘K today.
+**76 operations.** In the app: 68 done, 6 partly, 2 not yet. Engine (`CommittoCore`): 71 done, 4 basic, 1 not started. Mock: 35 shown, 8 partly, 33 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -46,8 +46,8 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | History rewrite | Reset: soft, mixed, hard, keep | Reset & force push | D (hard) | backup restore | `reset` | yes | yes | yes |
 | History rewrite | Restore a lost commit or branch from the reflog | Time Machine | W | n/a | `reflog_restore` | no | yes | yes |
 | History rewrite | Undo last history change | Toolbar | W | redo | `undo` | yes | yes | yes |
-| History rewrite | Remove a file or secret from all history | Security | D | backup bundle | `history_scrub` | no | no | no |
-| History rewrite | Reuse recorded conflict resolutions (rerere) | Settings | W | off | `config_set` | no | no | no |
+| History rewrite | Remove a file or secret from all history | Security (per finding and header), ⌘K | D | backup bundle | `history_scrub` | no | yes | yes |
+| History rewrite | Reuse recorded conflict resolutions (rerere) | Settings → General (global; per-repository count and forget) | W | off | `config_set` | no | yes | yes |
 | Remotes | Add, rename, remove, change URL | Branches → Remotes | W | reverse | `remote_*` | no | yes | yes |
 | Remotes | Fetch (all, prune, tags) | Toolbar | R | n/a | `fetch` | yes | yes | yes |
 | Remotes | Pull: fast-forward only, rebase, merge | Toolbar | W | Undo | `pull` | partial | yes | yes |
@@ -62,7 +62,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Inspect | Diff: working, staged, commit, branches, word-level | Many | R | n/a | `diff` | yes | yes | yes |
 | Inspect | Side-by-side and image diff (side by side, swipe, onion skin) | Changes / History / Compare | R | n/a | `diff` (layout) | no | yes | yes |
 | Inspect | Compare two branches: commits each lacks, files since the fork point or tip to tip | Compare sheet (Branches, History, ⌘K) | R | n/a | `compare` | no | yes | yes |
-| Inspect | Range-diff (compare before and after a rebase) | PR / Rebase | R | n/a | `range_diff` | no | no | no |
+| Inspect | Range-diff (compare before and after a rebase) | Notice after a rebase; PR view → Compare with an earlier version | R | n/a | `range_diff` | no | yes | yes |
 | Inspect | Bisect, guided, optionally with an agent test | History → Bisect, bisect banner | W | bisect reset | `bisect_*` | no | yes | partial |
 | Inspect | Stats, contributors, describe | Insights | R | n/a | `stats` | yes | yes | yes |
 | Tags | Create: lightweight, annotated, signed | Tag sheet | W | delete | `tag_create` | yes | yes | yes |

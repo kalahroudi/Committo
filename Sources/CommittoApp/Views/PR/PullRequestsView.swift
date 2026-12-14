@@ -103,6 +103,8 @@ struct PRDeepDiveView: View {
                             .help(pr.isDraft ? "Mark the pull request ready for review first" : "Merge on \(provider.kind.displayName)")
                     }
                 }
+                Button("Compare with an earlier version…", systemImage: "arrow.left.arrow.right") { model.showPullRequestRangeDiff(head: pr.headRef, base: pr.baseRef) }
+                    .help("Range-diff: what changed in each commit since you last fetched this branch")
                 if let d = dive {
                     HStack(alignment: .top, spacing: 12) {
                         RiskGauge(risk: d.risk).frame(width: 150)
