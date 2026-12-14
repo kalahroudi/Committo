@@ -90,6 +90,15 @@ final class PullRequestDraftTests: XCTestCase {
         XCTAssertEqual(JSONValue.parse(String(decoding: gm.httpBody ?? Data(), as: UTF8.self))?["squash"]?.bool, true)
     }
 
+    func testRetargetRequestShapes() {
+        let r = GitHubProvider(token: "t").retargetRequest(repo: "o/r", number: 4, base: "main")
+        XCTAssertEqual(r.url?.absoluteString, "https://api.github.com/repos/o/r/pulls/4"); XCTAssertEqual(r.httpMethod, "PATCH")
+        XCTAssertEqual(JSONValue.parse(String(decoding: r.httpBody ?? Data(), as: UTF8.self))?["base"]?.string, "main")
+        let l = GitLabProvider(token: "t").retargetRequest(repo: "g/p", number: 2, base: "main")
+        XCTAssertEqual(l.httpMethod, "PUT")
+        XCTAssertEqual(JSONValue.parse(String(decoding: l.httpBody ?? Data(), as: UTF8.self))?["target_branch"]?.string, "main")
+    }
+
     func testGitLabRefusesRebaseMerge() async {
         do { try await GitLabProvider(token: "t").merge(repo: "g/p", number: 1, method: "rebase"); XCTFail("should refuse") }
         catch { XCTAssertTrue(error.localizedDescription.contains("rebase")) }

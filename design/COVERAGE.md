@@ -35,7 +35,7 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 30 | **CI status highlighted: running, local, remote, self-hosted** | 1, 15 | §7.9 | Partial: act + LAN runner; hosted-provider CI status not built |
 | 31 | **SecurityCage integration: setup, install, auto-appearing scan, pinned latest, updates** | 4, 5, 13, 16 | §7.10 | Engine done and tested live; UI mock only |
 | 32 | **Tailscale: local machines/servers connect as CI runners; setup automated in-app** | 15, 16, 12 | §7.11 | – (mock and spec only) |
-| 33 | **Managing branches whose PRs are merged** | 10 | §7.12 | – (spec and mock only) |
+| 33 | **Managing branches whose PRs are merged** | 10 | §7.12 | Done in Core and app (`BranchCleanup.swift`, `Restack.swift`, Branches → Clean Up, Time Machine → Deleted branches); settings screen for auto-clean modes, weekly sweep counter, remote auto-delete tier and MCP tools not built |
 | 34 | **GitHub Pages so the mockup and screenshots can be shared** | – | README | site built in `docs/`; needs the one-time Pages setting |
 | 35 | **All git operations: cherry-pick, interactive rebase, reset, force push and the rest** | 6, 7 (new) | §4.9, GIT-OPERATIONS.md | Catalog of 69: 28 done in the app, 19 partly, 22 not yet (see `GIT-OPERATIONS.md`) |
 | 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 228 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |

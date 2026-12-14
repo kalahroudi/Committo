@@ -142,7 +142,7 @@ struct PRDeepDiveView: View {
     func merge() {
         merging = true
         Task { defer { merging = false }
-            do { try await provider.merge(repo: pr.repo, number: pr.number, method: method.rawValue); merged = true } catch { model.report(error) } }
+            do { try await provider.merge(repo: pr.repo, number: pr.number, method: method.rawValue); merged = true; model.offerCleanupAfterMerge(headRef: pr.headRef) } catch { model.report(error) } }
     }
     func post() { Task { do { try await provider.comment(repo: pr.repo, number: pr.number, body: review + "\n\n---\n_Reviewed with Committo_"); posted = true } catch { model.report(error) } } }
 }
