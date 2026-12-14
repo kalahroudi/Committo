@@ -28,6 +28,9 @@ public struct SideBySideRow: Identifiable, Hashable, Sendable {
     /// For a changed pair, the part of each line that differs (UTF-16 offsets, for `NSRange`/`AttributedString`).
     public let leftChange: Range<Int>?
     public let rightChange: Range<Int>?
+    /// Changed words of the line (UTF-16 offsets) from a word diff of the whole changed block; empty when not computed.
+    public var leftWords: [Range<Int>] = []
+    public var rightWords: [Range<Int>] = []
     public var isChange: Bool { left?.kind == .removed || right?.kind == .added }
 }
 
@@ -38,10 +41,17 @@ public enum SideBySide {
         var out: [SideBySideRow] = []
         var removed: [DiffLine] = [], added: [DiffLine] = []
         func flush() {
+            // Words are compared across the whole block, so text that only moved to another line is not highlighted.
+            let words = (!removed.isEmpty && !added.isEmpty) ? WordDiff.spans(old: removed.map(\.text), new: added.map(\.text)) : nil
             for i in 0..<max(removed.count, added.count) {
                 let l = i < removed.count ? removed[i] : nil, r = i < added.count ? added[i] : nil
                 let span = (l != nil && r != nil) ? changedSpan(l!.text, r!.text) : nil
-                out.append(SideBySideRow(id: l?.id ?? r!.id, left: l, right: r, leftChange: span?.0, rightChange: span?.1))
+                var row = SideBySideRow(id: l?.id ?? r!.id, left: l, right: r, leftChange: span?.0, rightChange: span?.1)
+                if let words {
+                    if l != nil { row.leftWords = words.old[i] }
+                    if r != nil { row.rightWords = words.new[i] }
+                }
+                out.append(row)
             }
             removed = []; added = []
         }

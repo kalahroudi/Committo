@@ -55,9 +55,9 @@ struct SideBySideDiffBody: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 2).padding(.leading, 6).background(Color.blue.opacity(0.07))
                 ForEach(hunkRows) { r in
                     HStack(spacing: 0) {
-                        cell(r.left, number: r.left?.oldLine, change: r.leftChange, removed: true)
+                        cell(r.left, number: r.left?.oldLine, change: r.leftChange, words: r.leftWords, removed: true)
                         Divider()
-                        cell(r.right, number: r.right?.newLine, change: r.rightChange, removed: false)
+                        cell(r.right, number: r.right?.newLine, change: r.rightChange, words: r.rightWords, removed: false)
                     }.font(.system(size: 11, design: .monospaced))
                 }
             }
@@ -76,25 +76,29 @@ struct SideBySideDiffBody: View {
         return out
     }
 
-    @ViewBuilder func cell(_ line: DiffLine?, number: Int?, change: Range<Int>?, removed: Bool) -> some View {
+    @ViewBuilder func cell(_ line: DiffLine?, number: Int?, change: Range<Int>?, words: [Range<Int>] = [], removed: Bool) -> some View {
         let changed = line.map { $0.kind == .added || $0.kind == .removed } ?? false
         let tint = removed ? Theme.removed : Theme.added
         HStack(spacing: 0) {
             Text(number.map(String.init) ?? "").frame(width: 40, alignment: .trailing).foregroundStyle(.tertiary)
-            Text(line.map { attributed($0.text, change: change, tint: tint) } ?? AttributedString(" "))
-                .lineLimit(1).padding(.leading, 6)
+            // Long lines wrap; changed words are marked on the whole line, so they stay marked across the wrap.
+            Text(line.map { attributed($0.text, change: change, words: words, tint: tint) } ?? AttributedString(" "))
+                .fixedSize(horizontal: false, vertical: true).padding(.leading, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(line == nil ? Color.secondary.opacity(0.06) : changed ? tint.opacity(0.14) : .clear)
     }
 
-    func attributed(_ text: String, change: Range<Int>?, tint: Color) -> AttributedString {
+    func attributed(_ text: String, change: Range<Int>?, words: [Range<Int>], tint: Color) -> AttributedString {
         var a = AttributedString(text)
-        guard let change, !change.isEmpty else { return a }
-        let ns = NSRange(location: change.lowerBound, length: change.count)
-        if let r = Range(ns, in: text), let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) {
-            a[lo..<hi].backgroundColor = tint.opacity(0.35)
+        // Word spans (from a diff of the whole block) win; otherwise the single changed middle.
+        let spans = words.isEmpty ? (change.map { [$0] } ?? []) : words
+        for span in spans where !span.isEmpty {
+            let ns = NSRange(location: span.lowerBound, length: span.count)
+            if let r = Range(ns, in: text), let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) {
+                a[lo..<hi].backgroundColor = tint.opacity(0.35)
+            }
         }
         return a
     }

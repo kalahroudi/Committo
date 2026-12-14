@@ -84,7 +84,8 @@ extension GitRepository {
         return try await git(["symbolic-ref", "--short", "HEAD"]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    func revParse(_ ref: String) async -> String? {
+    /// The commit a ref points at, or nil when it doesn't exist.
+    public func revParse(_ ref: String) async -> String? {
         let s = (try? await git(["rev-parse", "--verify", "-q", ref + "^{commit}"]))?.trimmingCharacters(in: .whitespacesAndNewlines)
         return s?.isEmpty == false ? s : nil
     }

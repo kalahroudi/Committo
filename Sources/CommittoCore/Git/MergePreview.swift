@@ -218,7 +218,12 @@ extension GitRepository {
         case .mergeCommit: try await git(["merge", "--no-ff", "--no-edit", "--end-of-options", ref])
         case .fastForward: try await git(["merge", "--ff-only", "--end-of-options", ref])
         case .squash: try await git(["merge", "--squash", "--end-of-options", ref])
-        case .rebase: try await git(["rebase", "--autostash", "--end-of-options", ref])
+        case .rebase:
+            if let head = try? await git(["rev-parse", "HEAD"]).trimmingCharacters(in: .whitespacesAndNewlines) {
+                let branch = await currentBranchName() ?? "detached"
+                _ = try? await createBackup(label: "\(branch)-rebase", sha: head)
+            }
+            try await git(["rebase", "--autostash", "--end-of-options", ref])
         }
     }
 

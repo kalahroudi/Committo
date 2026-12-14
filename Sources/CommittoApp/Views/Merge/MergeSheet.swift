@@ -36,6 +36,8 @@ extension AppModel {
         let name = source.count == 40 ? String(source.prefix(7)) : source
         let title = mode == .rebase ? "Rebasing onto \(name)" : "\(mode.verb == "Merge" ? "Merging" : mode.verb == "Squash" ? "Squashing" : "Fast-forwarding to") \(name)"
         perform(title, key: "merge") { [weak self] r in
+            let oldTip = mode == .rebase ? await r.revParse("HEAD") : nil
+            let oldBase = mode == .rebase ? await r.mergeBase("HEAD", source) : nil
             do { try await r.integrate(source, mode: mode) }
             catch {
                 let conflicted = ((try? await r.status())?.changes ?? []).filter { $0.kind == .conflicted }.map(\.path)
@@ -53,8 +55,9 @@ extension AppModel {
                 self.pane = .changes
                 self.ops.post(Notice(kind: .success, title: "Squashed \(name): review and commit"))
             case .rebase:
-                await self.offerLeasePushIfRewritten(r, title: "Rebased onto \(name)")
-                if !self.ops.notices.contains(where: { $0.title == "Rebased onto \(name)" }) { self.ops.post(Notice(kind: .success, title: "Rebased onto \(name)")) }
+                let compare = (oldTip != nil && oldBase != nil) ? [self.compareAction(oldBase: oldBase!, oldTip: oldTip!, newBase: source)] : []
+                await self.offerLeasePushIfRewritten(r, title: "Rebased onto \(name)", extraActions: compare)
+                if !self.ops.notices.contains(where: { $0.title == "Rebased onto \(name)" }) { self.ops.post(Notice(kind: .success, title: "Rebased onto \(name)", actions: compare)) }
             case .mergeCommit: self.ops.post(Notice(kind: .success, title: "Merged \(name)"))
             case .fastForward: self.ops.post(Notice(kind: .success, title: "Fast-forwarded to \(name)"))
             }

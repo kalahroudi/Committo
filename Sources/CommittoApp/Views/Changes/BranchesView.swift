@@ -10,6 +10,7 @@ struct BranchesView: View {
         var id: String { switch self { case .deleteBranch(let b), .deleteRemote(let b): b.id; case .dropStash(let s): s.id; case .deleteTag(let t): "t-\(t.id)" } } }
     @State private var prompt: Prompt?
     @State private var confirm: Confirm?
+    @State private var dropTarget: String?
     @State private var filter = ""
     /// What the details column shows: a branch (`b:` + full ref name) or a stash (its hash).
     @State private var selectedStash: String?
@@ -86,6 +87,7 @@ struct BranchesView: View {
             case .deleteTag: Text("Deletes the local tag only.")
             }
         }
+        .branchDropDialog(model)
     }
 
     var confirmTitle: String {
@@ -161,12 +163,13 @@ struct BranchesView: View {
         // Double-click switches, like every desktop git client.
         .onTapGesture(count: 2) { checkout(b) }
         .contextMenu { menu(b) }
-        // Drag a branch onto the current one to preview merging it.
+        // Drag a branch onto another (the current one or any local branch) to choose merge or rebase.
         .draggable(b.name)
-        .dropDestination(for: String.self) { names, _ in
-            guard b.isCurrent, let n = names.first, n != b.name, model.branches.contains(where: { $0.name == n }) else { return false }
-            model.showMerge(n); return true
-        }
+        .dropDestination(for: String.self, action: { names, _ in
+            guard let n = names.first, n != b.name else { return false }
+            return model.dropBranch(n, onto: b.name)
+        }, isTargeted: { dropTarget = $0 ? b.id : (dropTarget == b.id ? nil : dropTarget) })
+        .background(dropTarget == b.id ? Theme.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
     }
 
     @ViewBuilder func menu(_ b: Branch) -> some View {
