@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// What a provider's API can do in Committo. The UI hides every action that isn't listed (SPEC §7.5).
 public struct ProviderCapabilities: OptionSet, Sendable {
