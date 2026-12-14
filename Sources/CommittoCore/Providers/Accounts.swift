@@ -22,7 +22,7 @@ public enum ProviderKind: String, CaseIterable, Codable, Identifiable, Sendable 
         }
     }
     /// Providers whose pull-request APIs are implemented in this build.
-    public var supportsPullRequests: Bool { self == .github || self == .gitlab || self == .gitea }
+    public var supportsPullRequests: Bool { self == .github || self == .gitlab || self == .bitbucket }
     public var supportsDeviceFlow: Bool { self == .github || self == .gitlab }
 }
 

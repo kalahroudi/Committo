@@ -16,16 +16,22 @@ final class AgentRunModel {
     var cost: Double?
     private var task: Task<Void, Never>?
 
-    func start(agent: AgentBackend, prompt: String, repo: GitRepository, isolate: Bool, readOnly: Bool, onDone: @escaping () -> Void) {
+    func start(agent: AgentBackend, prompt: String, repo: GitRepository, isolate: Bool, readOnly: Bool, branch explicitBranch: String? = nil, onDone: @escaping () -> Void) {
         lines.removeAll(); running = true; cost = nil
         task = Task {
             var dir = repo.url
             do {
                 if isolate {
                     let slug = prompt.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).prefix(4).joined(separator: "-")
-                    let branch = "\(agent.kind == .human ? "agent" : agent.kind.rawValue)/\(slug.isEmpty ? "task" : slug)-\(Int(Date().timeIntervalSince1970) % 10000)"
-                    let path = repo.url.deletingLastPathComponent().appendingPathComponent("\(repo.name)-\(branch.replacingOccurrences(of: "/", with: "-"))").path
-                    try await repo.addWorktree(path: path, branch: branch)
+                    let branch = explicitBranch ?? "\(agent.kind == .human ? "agent" : agent.kind.rawValue)/\(slug.isEmpty ? "task" : slug)-\(Int(Date().timeIntervalSince1970) % 10000)"
+                    let path = explicitBranch != nil ? repo.suggestedWorktreePath(for: branch).path
+                        : repo.url.deletingLastPathComponent().appendingPathComponent("\(repo.name)-\(branch.replacingOccurrences(of: "/", with: "-"))").path
+                    if explicitBranch != nil {
+                        // A named branch (an issue's) may already exist, and so may its worktree: reuse both.
+                        let exists = ((try? await repo.branches()) ?? []).contains { !$0.isRemote && $0.name == branch }
+                        do { try await repo.addWorktree(at: URL(fileURLWithPath: path), checkout: exists ? .branch(branch) : .newBranch(branch, from: nil)) }
+                        catch WorktreeError.pathExists { lines.append(.init(kind: .tool, text: "reusing the worktree at \(path)")) }
+                    } else { try await repo.addWorktree(path: path, branch: branch) }
                     dir = URL(fileURLWithPath: path)
                     lines.append(.init(kind: .tool, text: "worktree → \(path)"))
                 }
@@ -46,7 +52,7 @@ final class AgentRunModel {
 
 struct LensView: View {
     @Environment(AppModel.self) var model
-    @State private var runModel = AgentRunModel()
+    var runModel: AgentRunModel { model.agentRun }
     @State private var prompt = ""
     @State private var isolate = true
     @State private var readOnly = false

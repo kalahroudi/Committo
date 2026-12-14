@@ -22,7 +22,7 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 16 | Self-update | 1, 8 | §12 | – (M6) |
 | 17 | Built-in diff and merge tool | 2, 3 | §5 | In progress (M2); conflicts today: mine/theirs, mark resolved, external tool |
 | 18 | **AI link in diff and merge** | 2, 3, 9, 10 | §5.4 | – (lands with M2) |
-| 19 | Pull PRs and issues, local management | 4, 10 | §7.1 | Partial: PR list/files/review; issues and local checkout not built |
+| 19 | Pull PRs and issues, local management | 4, 10 | §7.1 | Done for GitHub/GitLab: PR list/files/review, inline comments, approve/request changes, issues (list/filter, create, comment, Issue to agent, link PR); Bitbucket list/read/comment; local checkout of `refs/pull/*` and offline browsing not built |
 | 20 | New repo: main branch, rulesets/protection | 5 | §6.2–6.3 | – (ruleset JSON only; M4) |
 | 21 | Auto license, .gitignore, README and other setup | 5 | §6.4 | Partial: .gitignore suggestions in Add Project; license/README not built (M4) |
 | 22 | Create local repo, import, clone | 1, 5 | §6.1 | Done (init, Add Project, clone, fork) |
@@ -38,7 +38,7 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 33 | **Managing branches whose PRs are merged** | 10 | §7.12 | Done in Core and app (`BranchCleanup.swift`, `Restack.swift`, Branches → Clean Up, Time Machine → Deleted branches); settings screen for auto-clean modes, weekly sweep counter, remote auto-delete tier and MCP tools not built |
 | 34 | **GitHub Pages so the mockup and screenshots can be shared** | – | README | site built in `docs/`; needs the one-time Pages setting |
 | 35 | **All git operations: cherry-pick, interactive rebase, reset, force push and the rest** | 6, 7 (new) | §4.9, GIT-OPERATIONS.md | Catalog of 69: 28 done in the app, 19 partly, 22 not yet (see `GIT-OPERATIONS.md`) |
-| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 228 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
+| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 442 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
 | 37 | **Apache 2.0 license; no pricing yet** | – | §15 | Done |
 | 25 | main branch, protected; Apache 2.0; README with agent prompt, logo, screenshots | – | – | main protected; README, LICENSE, agent prompt done |
 
