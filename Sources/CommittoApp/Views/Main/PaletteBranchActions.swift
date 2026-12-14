@@ -42,8 +42,14 @@ extension CommandPalette {
 extension CommandPalette {
     /// ⌘K entries for submodules and Git LFS.
     var submoduleAndLFSActions: [PaletteAction] {
-        var a: [PaletteAction] = []
+        var a: [PaletteAction] = [
+            .init(title: "Add submodule…", symbol: "shippingbox", key: "submodule-add") { $0.repoTool = .addSubmodule },
+            .init(title: "New branch with no history (orphan)…", symbol: "plus.square.dashed", key: "orphan") { $0.repoTool = .orphan },
+            .init(title: "Repository maintenance (gc, repack, prune, fsck)…", symbol: "wrench.and.screwdriver") { $0.repoTool = .maintenance },
+            .init(title: "Sparse checkout…", symbol: "line.3.horizontal.decrease.circle", key: "sparse") { $0.repoTool = .sparse },
+        ]
         if !model.submodules.isEmpty {
+            for s in model.submodules.prefix(20) { a.append(.init(title: "Remove submodule \(s.path)…", symbol: "trash") { $0.repoTool = .removeSubmodule(s) }) }
             a.append(.init(title: "Update all submodules", symbol: "arrow.down.circle", key: AppModel.submoduleKey(nil)) { $0.updateSubmodules() })
             a.append(.init(title: "Sync submodule URLs", symbol: "link", key: "submodule-sync") { $0.syncSubmodules() })
             for s in model.submodules.prefix(20) where s.initialised {
@@ -53,6 +59,7 @@ extension CommandPalette {
         guard let lfs = model.lfs else { return a }
         if lfs.installed {
             a.append(.init(title: "Track files with Git LFS…", symbol: "plus", key: "lfs-track") { $0.lfsTrackRequest = LFSTrackRequest() })
+            a.append(.init(title: "Clean up old LFS files…", symbol: "trash.slash", key: "lfs-prune") { $0.repoTool = .lfsPrune })
             if !lfs.missing.isEmpty {
                 a.append(.init(title: "Download \(lfs.missing.count) missing LFS files", symbol: "icloud.and.arrow.down", key: "lfs-pull") { $0.lfsDownloadMissing() })
             }

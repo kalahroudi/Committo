@@ -10,6 +10,7 @@ struct SettingsView: View {
             IdentitiesTab().tabItem { Label("Identities", systemImage: "person.2.crop.square.stack") }
             AgentsTab().tabItem { Label("Agents", systemImage: "sparkles") }
             MCPTab().tabItem { Label("MCP", systemImage: "point.3.connected.trianglepath.dotted") }
+            AliasesTab().tabItem { Label("Aliases", systemImage: "terminal") }
             GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
         }.padding(20)
     }

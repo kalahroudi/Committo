@@ -273,11 +273,13 @@ struct DiffView: View {
                 if selectable {
                     if count > 0 {
                         Button("\(staged ? "Unstage" : "Stage") \(count) line\(count == 1 ? "" : "s")") { run(h, staged ? .unstage : .stage) }.buttonStyle(.borderedProminent).controlSize(.small)
+                        if !staged { Button("Stash \(count)", systemImage: "tray.and.arrow.down") { stashPart(h, lines: Set(ids(h)).intersection(selection)) }.controlSize(.small).help("Stash only the selected lines; the rest of your changes stay") }
                         if !staged { Button("Discard \(count)", role: .destructive) { discardHunk = h }.controlSize(.small) }
                         Button("Clear", systemImage: "xmark.circle") { clear(h) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Clear")
                     } else {
                         Button("Select all", systemImage: "checklist") { selectAll(h) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Select all")
                         Button(staged ? "Unstage hunk" : "Stage hunk") { applyWhole(h) }.buttonStyle(.link).font(.caption)
+                        if !staged { Button("Stash hunk") { stashPart(h, lines: nil) }.buttonStyle(.link).font(.caption).help("Save just this hunk in a stash; the rest of your changes stay") }
                     }
                 }
             }.padding(.horizontal, 8).padding(.vertical, 4).background(Color.blue.opacity(0.1))
@@ -321,6 +323,10 @@ struct DiffView: View {
             }
         }
         selection = []; discardHunk = nil
+    }
+    func stashPart(_ h: DiffHunk, lines: Set<Int>?) {
+        model.stashHunks([StashHunkSelection(file: diff, hunk: h, lines: lines)])
+        selection = []
     }
     func applyWhole(_ h: DiffHunk) {
         let patch = diff.header + "\n" + h.patch
