@@ -96,6 +96,12 @@ final class AppModel {
     var switchRequest: SwitchRequest?
     /// New-tag / move-tag sheet.
     var tagSheet: TagSheetRequest?
+    /// Branch cleanup (SPEC §7.12): the last plan, the sheet, restack sheet and the 30-day deletion log.
+    var cleanupPlan: BranchCleanupPlan?
+    var showCleanup = false
+    var restackRequest: RestackRequest?
+    var deletedBranches: [DeletionLogEntry] = []
+    var pendingRestack: RestackPlan?
     /// Add / edit remote sheet.
     var remoteSheet: RemoteSheetRequest?
     /// The detached-HEAD banner's "Save to branch" name prompt (also opened from ⌘K).
@@ -385,6 +391,7 @@ final class AppModel {
         perform("Continuing \(op.title.lowercased())", key: "op-continue", success: op == .rebase ? nil : "\(op.title) finished") { [weak self] r in
             try await r.continueOperation(op)
             guard op == .rebase, let self else { return }
+            if await r.operationInProgress() == nil, await r.pendingRestack() != nil { await self.resumeRestack(r); return }
             if await r.operationInProgress() == nil {
                 await self.offerLeasePushIfRewritten(r, title: "Rebase finished")
                 if !self.ops.notices.contains(where: { $0.title == "Rebase finished" }) { self.ops.post(Notice(kind: .success, title: "Rebase finished")) }

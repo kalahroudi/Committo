@@ -33,6 +33,14 @@ public protocol HostingProvider: Sendable {
     /// Starts a fork of `repo`. The provider finishes it asynchronously; poll `isForkReady` before cloning.
     func fork(repo: String, options: ForkOptions) async throws -> RemoteRepo
     func isForkReady(fullName: String) async throws -> Bool
+    /// Points an open pull request at another base branch (after its parent in a stack merged).
+    func updatePullRequestBase(repo: String, number: Int, base: String) async throws
+}
+
+public extension HostingProvider {
+    func updatePullRequestBase(repo: String, number: Int, base: String) async throws {
+        throw ProviderError(message: "\(kind.displayName) can't change a pull request's base from here. Change it on the website.")
+    }
 }
 
 public struct ForkOptions: Sendable, Equatable {
@@ -105,7 +113,7 @@ public struct GitHubProvider: HostingProvider {
                     headRef: j["head"]?["ref"]?.string ?? "", baseRef: j["base"]?["ref"]?.string ?? "", headSHA: j["head"]?["sha"]?.string ?? "",
                     url: j["html_url"]?.string ?? "", isDraft: j["draft"]?.bool ?? false, updatedAt: HTTP.date(j["updated_at"]?.string),
                     additions: j["additions"]?.int ?? 0, deletions: j["deletions"]?.int ?? 0, changedFiles: j["changed_files"]?.int ?? 0,
-                    comments: (j["comments"]?.int ?? 0) + (j["review_comments"]?.int ?? 0), state: j["merged"]?.bool == true ? "merged" : (j["state"]?.string ?? "open"))
+                    comments: (j["comments"]?.int ?? 0) + (j["review_comments"]?.int ?? 0), state: (j["merged"]?.bool == true || j["merged_at"]?.string != nil) ? "merged" : (j["state"]?.string ?? "open"))
     }
     public func currentUser() async throws -> String { try await HTTP.json(request("/user"))["login"]?.string ?? "" }
     func signingKeyRequest(title: String, publicKey: String) -> URLRequest {
@@ -169,6 +177,12 @@ public struct GitHubProvider: HostingProvider {
     }
     public func merge(repo: String, number: Int, method: String) async throws {
         _ = try await HTTP.json(mergeRequest(repo: repo, number: number, method: method))
+    }
+    func retargetRequest(repo: String, number: Int, base: String) -> URLRequest {
+        request("/repos/\(repo)/pulls/\(number)", method: "PATCH", body: ["base": .string(base)])
+    }
+    public func updatePullRequestBase(repo: String, number: Int, base: String) async throws {
+        _ = try await HTTP.json(retargetRequest(repo: repo, number: number, base: base))
     }
 }
 
@@ -256,6 +270,12 @@ public struct GitLabProvider: HostingProvider {
     }
     public func createPullRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
         mr(try await HTTP.json(createPullRequestRequest(repo: repo, title: title, body: body, head: head, base: base, draft: draft)), repo: repo)
+    }
+    func retargetRequest(repo: String, number: Int, base: String) -> URLRequest {
+        request("/projects/\(enc(repo))/merge_requests/\(number)", method: "PUT", body: ["target_branch": .string(base)])
+    }
+    public func updatePullRequestBase(repo: String, number: Int, base: String) async throws {
+        _ = try await HTTP.json(retargetRequest(repo: repo, number: number, base: base))
     }
     public func merge(repo: String, number: Int, method: String) async throws {
         guard method != "rebase" else { throw ProviderError(message: "GitLab can't rebase-merge through its API. Use merge or squash.") }

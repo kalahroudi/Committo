@@ -25,10 +25,21 @@ struct BranchesView: View {
         ListDetailSplit(key: "branches", listMin: 300, listIdeal: 360, listMax: 520) {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Branches", subtitle: "\(model.branches.filter { !$0.isRemote }.count) local · \(model.stashes.count) stashes", symbol: Pane.branches.symbol) {
+                    ActionButton(title: "Clean Up", symbol: "sparkles", key: "cleanup", badge: model.cleanupPlan?.safe.count ?? 0,
+                                 help: "Delete branches whose pull requests merged", showTitle: false) { model.showCleanup = true }
                     ActionButton(title: "New Branch", symbol: "plus", key: "create-branch", help: "New branch from the current commit (⇧⌘B)", showTitle: false) { prompt = .newBranch }
                         .keyboardShortcut("b", modifiers: [.command, .shift])
                 }
                 ColumnSearchField(prompt: "Filter branches", text: $filter).padding(.horizontal, 10).padding(.vertical, 8)
+                if let p = model.pendingRestack, model.inProgress == nil {
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.stack.3d.up").foregroundStyle(.orange)
+                        Text("A restack is waiting: \(p.steps.count) branch\(p.steps.count == 1 ? "" : "es") left").font(.callout)
+                        Spacer()
+                        ActionButton(title: "Continue", symbol: "play.fill", key: "restack", help: "Carry on restacking the rest of the stack") { model.continueRestack() }
+                        ActionButton(title: "Abort", symbol: "xmark", key: "restack-abort", help: "Stop; branches already moved stay moved", showTitle: false) { model.abortRestack() }
+                    }.padding(.horizontal, 10).padding(.vertical, 6).background(.orange.opacity(0.12))
+                }
                 Divider()
                 if model.loading { LoadingState(title: "Reading branches…") }
                 else { list }
@@ -42,6 +53,7 @@ struct BranchesView: View {
                 EmptyState(symbol: "arrow.triangle.branch", title: "Select a branch or stash", message: "See where it points, how it compares with its upstream, and what its last commit changed.")
             }
         }
+        .task(id: model.current?.id) { _ = await model.loadCleanupPlan() }
         .sheet(item: $prompt) { p in
             switch p {
             case .newBranch: NamePrompt(title: "New branch", placeholder: "feature/awesome", message: "From \(model.status.branch). Uncommitted changes come along.", action: "Create and Switch") { n in
@@ -166,6 +178,9 @@ struct BranchesView: View {
         }
         if !b.isRemote {
             Divider()
+            Menu("Restack onto", systemImage: "square.stack.3d.up") {
+                ForEach(model.branches.filter { !$0.isRemote && $0.name != b.name }) { t in Button(t.name) { model.requestRestack(branch: b.name, onto: t.name) } }
+            }
             Button("Rename…", systemImage: "pencil") { prompt = .rename(b) }
             Button("Copy name", systemImage: "doc.on.doc") { model.copyToPasteboard(b.name) }
             if !b.isCurrent { Button("Delete…", role: .destructive) { confirm = .deleteBranch(b) } }
@@ -235,6 +250,7 @@ struct ReflogView: View {
             VStack(spacing: 0) {
                 ColumnHeader(title: "Time Machine", subtitle: "\(model.reflog.count) places HEAD has been", symbol: Pane.reflog.symbol)
                 FileSnapshotsStrip()
+                DeletedBranchesStrip()
                 List(model.reflog, selection: $selected) { e in
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {

@@ -44,6 +44,8 @@ struct MainWindow: View {
         .sheet(item: $model.bisectStart) { BisectStartSheet(request: $0) }
         .sheet(item: $model.switchRequest) { SwitchSheet(request: $0) }
         .sheet(item: $model.tagSheet) { TagSheet(request: $0) }
+        .sheet(isPresented: $model.showCleanup) { BranchCleanupSheet() }
+        .sheet(item: $model.restackRequest) { RestackSheet(request: $0) }
         .sheet(item: $model.remoteSheet) { RemoteSheet(request: $0) }
         .sheet(item: $model.lfsTrackRequest) { LFSTrackSheet(request: $0) }
         .sheet(item: $model.repoTool) { RepoToolSheets.view($0) }

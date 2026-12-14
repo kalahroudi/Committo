@@ -108,6 +108,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
    - Bisect, patch apply (`Bisect.swift`, `Patches.swift`, bisect banner, Apply patch sheet).
    - Shortcut help (`ShortcutsSheet`, ⌘/).
 
+10. **Branch lifecycle and restack** (SPEC §7.12): done in Core and Branches. Merged detection (provider PR, then git ancestry, patch-equivalence, squash tree check, upstream gone), safe vs needs-a-look, Clean Up sheet, offer after an in-app PR merge, 30-day deletion log with restore in Time Machine, and Rebase --onto for stacks (backup refs, lease push, PR retarget, conflict stop and resume).
+
 After the P1 items, Tower parity is done. Product milestones M3–M6 (PRs and CI, repo wizard, action registry and MCP tiers, updates and beta) continue as in `SPEC.md` §14.
 
 ## UX rules every new screen follows

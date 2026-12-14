@@ -2,7 +2,7 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**75 operations.** In the app: 63 done, 6 partly, 6 not yet. Engine (`CommittoCore`): 66 done, 4 basic, 5 not started. Mock: 34 shown, 8 partly, 33 not yet. *App* = reachable from a screen or ⌘K today.
+**76 operations.** In the app: 65 done, 6 partly, 5 not yet. Engine (`CommittoCore`): 68 done, 4 basic, 4 not started. Mock: 35 shown, 8 partly, 33 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
@@ -39,7 +39,8 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | History rewrite | Continue, skip, abort any operation in progress | Banner | W | n/a | `op_continue / op_skip / op_abort` | yes | yes | yes |
 | History rewrite | Rebase onto a branch (autostash) | Branches | D if pushed | Undo | `rebase` | yes | yes | yes |
 | History rewrite | Interactive rebase: pick, reword, edit, squash, fixup, drop, reorder | Interactive rebase | D | backup restore | `rebase_interactive` | yes | yes | yes |
-| History rewrite | Rebase --onto (restack a branch stack) | Branches | D | backup restore | `stack_restack` | yes | no | no |
+| History rewrite | Rebase --onto (restack a branch stack) | Branches | D | backup restore | `stack_restack` | yes | yes | yes |
+| Branches | Clean up merged branches: detect (PR, then git), safe vs needs a look, 30-day log and restore | Branches → Clean Up, Time Machine | D | restore from the deletion log | `branch_cleanup_plan / branch_cleanup_apply` | yes | yes | yes |
 | History rewrite | Cherry-pick: one, range, -x, no-commit, merge parent | Reset & force push | W | Undo | `cherry_pick` | yes | yes | yes |
 | History rewrite | Revert: one, range, merge parent, no-commit | Reset & force push | W | Undo | `revert` | yes | yes | yes |
 | History rewrite | Reset: soft, mixed, hard, keep | Reset & force push | D (hard) | backup restore | `reset` | yes | yes | yes |
