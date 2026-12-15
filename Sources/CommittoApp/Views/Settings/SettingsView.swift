@@ -120,11 +120,12 @@ struct MCPTab: View {
     var body: some View {
         Form {
             SwiftUI.Section("Expose Committo to your agents") {
-                Text("Agents can list repos, read status/diffs/log, run the security scan, see the Agent Lens, create branches, commit (blocked on high-severity findings) and run CI.").font(.callout).foregroundStyle(.secondary)
+                Text("Every Committo action is an MCP tool with a risk tier (read, write, destructive). Pick below what agents may do; every call is logged.").font(.callout).foregroundStyle(.secondary)
                 LabeledContent("Claude Code") { Button("Install", systemImage: "square.and.arrow.down") { Task { _ = try? await Shell.run("claude", ["mcp", "add", "committo", "--", binary, "mcp"]) } }.disabled(Shell.which("claude") == nil) }
                 LabeledContent("Cursor / Codex / others") { Button("Copy JSON config", systemImage: "doc.on.doc") { model.copyToPasteboard(json) } }
                 Text(json).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).padding(8).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
             }
+            MCPAccessSection()
         }.formStyle(.grouped)
     }
 }

@@ -1,129 +1,137 @@
 import Foundation
 
-public struct MCPTool: Sendable {
-    public let name: String, description: String, schema: JSONValue
-    public let handler: @Sendable (JSONValue) async throws -> String
-}
-
 /// Stdio MCP server exposing Committo to agents (Claude Code, Cursor, Codex, ...).
-/// Tools are repo-scoped via `repo` (path); omitted → most recent repo.
+/// Tools are generated from `ActionRegistry` (SPEC §11.1); every call is checked against the tier policy and audited (§11.2-11.3).
 public final class MCPServer: Sendable {
-    public let tools: [MCPTool]
-    public init(tools: [MCPTool] = MCPServer.defaultTools()) { self.tools = tools }
+    /// Longest accepted JSON-RPC message, in bytes.
+    public static let maxMessageBytes = 1 << 20
+    /// Deepest accepted JSON nesting; deeper input is refused before it is parsed.
+    public static let maxDepth = 48
+    public static let supportedProtocols = ["2025-06-18", "2025-03-26", "2024-11-05"]
+
+    public let registry: ActionRegistry
+    private let policy: @Sendable () -> MCPPolicy
+    private let audit: AuditLog?
+    private let client = Locked("unknown")
+
+    public init(registry: ActionRegistry = .standard, policy: @escaping @Sendable () -> MCPPolicy = { MCPPolicyStore.shared.load() }, audit: AuditLog? = .shared) {
+        self.registry = registry; self.policy = policy; self.audit = audit
+    }
 
     public func serveStdio() async {
         while let line = readLine(strippingNewline: true) {
-            guard !line.isEmpty, let msg = JSONValue.parse(line) else { continue }
-            if let reply = await handle(msg) { FileHandle.standardOutput.write(Data((reply.serialized() + "\n").utf8)) }
+            if let reply = await handleLine(line) { FileHandle.standardOutput.write(Data((reply + "\n").utf8)) }
         }
+    }
+
+    // MARK: Framing
+    static func error(_ id: JSONValue, _ code: Int, _ msg: String) -> JSONValue {
+        ["jsonrpc": "2.0", "id": id, "error": ["code": .number(Double(code)), "message": .string(msg)]]
+    }
+
+    /// Nesting depth of the JSON text, ignoring brackets inside strings. Cheap and non-recursive, so hostile input cannot overflow the stack.
+    static func depth(of s: String) -> Int {
+        var d = 0, maxD = 0, inStr = false, esc = false
+        for b in s.utf8 {
+            if inStr { if esc { esc = false } else if b == 0x5C { esc = true } else if b == 0x22 { inStr = false }; continue }
+            switch b {
+            case 0x22: inStr = true
+            case 0x5B, 0x7B: d += 1; maxD = max(maxD, d)
+            case 0x5D, 0x7D: d -= 1
+            default: break
+            }
+        }
+        return maxD
+    }
+
+    /// One line in, at most one line out. Never throws or crashes on malformed input.
+    public func handleLine(_ line: String) async -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        if line.utf8.count > Self.maxMessageBytes { return Self.error(.null, -32600, "Message too large (max \(Self.maxMessageBytes) bytes)").serialized() }
+        if Self.depth(of: trimmed) > Self.maxDepth { return Self.error(.null, -32700, "JSON nested too deeply").serialized() }
+        guard let msg = JSONValue.parse(trimmed) else { return Self.error(.null, -32700, "Parse error").serialized() }
+        return await handle(msg)?.serialized()
     }
 
     public func handle(_ m: JSONValue) async -> JSONValue? {
-        guard let method = m["method"]?.string else { return nil }
-        guard let id = m["id"] else { return nil }   // notifications get no reply
+        guard case .object(let o) = m else { return Self.error(.null, -32600, "Invalid Request: expected a JSON object (batches are not supported)") }
+        // Responses from the client (no method) need no reply.
+        guard let method = o["method"]?.string else {
+            if o["result"] != nil || o["error"] != nil { return nil }
+            return Self.error(o["id"].flatMap(Self.validID) ?? .null, -32600, "Invalid Request: no method")
+        }
+        guard o["jsonrpc"]?.string == "2.0" else { return Self.error(o["id"].flatMap(Self.validID) ?? .null, -32600, "Invalid Request: jsonrpc must be \"2.0\"") }
+        guard let rawID = o["id"] else { return nil }   // notifications get no reply
+        guard let id = Self.validID(rawID) else { return Self.error(.null, -32600, "Invalid Request: id must be a string or number") }
         func ok(_ r: JSONValue) -> JSONValue { ["jsonrpc": "2.0", "id": id, "result": r] }
-        func fail(_ code: Int, _ msg: String) -> JSONValue { ["jsonrpc": "2.0", "id": id, "error": ["code": .number(Double(code)), "message": .string(msg)]] }
+        let params = o["params"] ?? [:]
+        if o["params"] != nil, params.object == nil { return Self.error(id, -32602, "Invalid params: expected an object") }
         switch method {
         case "initialize":
-            return ok(["protocolVersion": m["params"]?["protocolVersion"] ?? "2025-06-18", "capabilities": ["tools": [:]], "serverInfo": ["name": "committo", "version": "0.1.0"]])
+            let asked = params["protocolVersion"]?.string
+            let version = asked.flatMap { Self.supportedProtocols.contains($0) ? $0 : nil } ?? Self.supportedProtocols[0]
+            if let n = params["clientInfo"]?["name"]?.string { client.withLock { $0 = String(n.prefix(80)) } }
+            return ok(["protocolVersion": .string(version), "capabilities": ["tools": ["listChanged": false]], "serverInfo": ["name": "committo", "version": "0.1.0"]])
         case "ping": return ok([:])
         case "tools/list":
-            return ok(["tools": .array(tools.map { ["name": .string($0.name), "description": .string($0.description), "inputSchema": $0.schema] })])
-        case "tools/call":
-            guard let name = m["params"]?["name"]?.string, let tool = tools.first(where: { $0.name == name }) else { return fail(-32602, "Unknown tool") }
-            do {
-                let text = try await tool.handler(m["params"]?["arguments"] ?? [:])
-                return ok(["content": [["type": "text", "text": .string(text)]]])
-            } catch {
-                return ok(["content": [["type": "text", "text": .string("Error: \(error.localizedDescription)")]], "isError": true])
-            }
-        default: return fail(-32601, "Method not found")
+            let p = policy()
+            return ok(["tools": .array(registry.actions.filter { p.allows($0.tier) }.map(Self.describe))])
+        case "tools/call": return await call(id: id, params: params)
+        default: return Self.error(id, -32601, "Method not found")
         }
     }
 
-    // MARK: Tools
-    static func schema(_ props: [String: (String, String)], required: [String] = []) -> JSONValue {
-        .object(["type": "object", "properties": .object(props.mapValues { ["type": .string($0.0), "description": .string($0.1)] }), "required": .array(required.map(JSONValue.string))])
+    static func validID(_ v: JSONValue) -> JSONValue? {
+        switch v { case .string, .number: v; default: nil }
     }
-    static func repo(_ a: JSONValue) throws -> GitRepository {
-        if let p = a["repo"]?.string { let u = URL(fileURLWithPath: (p as NSString).expandingTildeInPath); guard GitRepository.isRepository(u) else { throw ProviderError(message: "Not a git repo: \(p)") }; return GitRepository(url: u) }
-        if let r = RepoStore.shared.all().first(where: { GitRepository.isRepository($0.url) }) { return GitRepository(url: r.url) }
-        throw ProviderError(message: "No repo given and no recent repos known")
-    }
-    static func finding(_ f: Finding) -> String { "[\(f.severity.label)] \(f.title) — \(f.file):\(f.line) — \(f.advice)" }
 
-    public static func defaultTools() -> [MCPTool] {
-        let repoProp = ("string", "Repository path (default: most recent repo)")
-        return [
-            MCPTool(name: "list_recent_repos", description: "List recently used git repositories with branch and dirty state.", schema: schema([:])) { _ in
-                var out: [String] = []
-                for r in RepoStore.shared.all().prefix(15) { if let s = await RepoStore.shared.summary(r) { out.append("\(r.path)  [\(s.branch)] dirty:\(s.dirty) ↑\(s.ahead) ↓\(s.behind)") } }
-                return out.isEmpty ? "No repos known. Open one in Committo first." : out.joined(separator: "\n")
-            },
-            MCPTool(name: "repo_status", description: "Branch, upstream sync and changed files.", schema: schema(["repo": repoProp])) { a in
-                let s = try await repo(a).status()
-                return "branch \(s.branch)" + (s.upstream.map { " → \($0) (↑\(s.ahead) ↓\(s.behind))" } ?? "") + "\n" + s.changes.map { "\($0.staged ? "S" : "W") \($0.kind.rawValue) \($0.path)" }.joined(separator: "\n")
-            },
-            MCPTool(name: "repo_log", description: "Recent commits.", schema: schema(["repo": repoProp, "limit": ("integer", "Max commits (default 20)"), "path": ("string", "Limit to file")])) { a in
-                try await repo(a).log(limit: a["limit"]?.int ?? 20, all: false, path: a["path"]?.string).map { "\($0.shortHash) \($0.author): \($0.subject)" }.joined(separator: "\n")
-            },
-            MCPTool(name: "repo_diff", description: "Unified diff of working tree (or staged).", schema: schema(["repo": repoProp, "staged": ("boolean", "Staged changes only")])) { a in
-                let r = try repo(a)
-                return try await Shell.check("git", ["diff", "--no-color"] + (a["staged"]?.bool == true ? ["--cached"] : []), cwd: r.url)
-            },
-            MCPTool(name: "security_scan", description: "Scan uncommitted changes for secrets, risky code patterns and CI red flags.", schema: schema(["repo": repoProp])) { a in
-                let f = try await SecurityScanner().scanWorkingTree(repo(a))
-                return f.isEmpty ? "No findings." : f.map(finding).joined(separator: "\n")
-            },
-            MCPTool(name: "agent_lens", description: "What agents are doing: branches/worktrees with agent attribution, size and liveness.", schema: schema(["repo": repoProp])) { a in
-                let items = await AgentLens.scan(try repo(a))
-                return items.isEmpty ? "No agent branches." : items.map { "\($0.isLive ? "● " : "")\($0.agent.displayName) \($0.branch) — \($0.commits.count) commits, \($0.filesChanged) files +\($0.additions)/-\($0.deletions)" + ($0.worktree.map { " @ \($0)" } ?? "") }.joined(separator: "\n")
-            },
-            MCPTool(name: "securitycage_status", description: "SecurityCage install state: pinned version, Node/npm/container readiness, and whether an update is available.", schema: schema([:])) { _ in
-                let sc = SecurityCageManager(); let st = await sc.status()
-                var out = "node: \(st.node ?? "missing")\(st.nodeOK ? "" : " (need 22.18+)")  npm: \(st.npm)  container: \(st.container ?? "none")\n"
-                out += st.pin.map { "installed \($0.label) (\($0.repo))" } ?? "not installed"
-                if st.pin != nil, let u = try? await sc.checkForUpdate() { out += "\nupdate available: \(u.commitsBehind) commit(s) behind -> \(u.remote.sha.prefix(7)) \(u.remote.message)" }
-                return out
-            },
-            MCPTool(name: "securitycage_install", description: "Install SecurityCage pinned to the latest commit SHA (or `sha`). Runs npm ci --ignore-scripts and a self-test before activating. Also used to update.", schema: schema(["sha": ("string", "Specific commit SHA (default: latest)")])) { a in
-                let pin = try await SecurityCageManager().install(sha: a["sha"]?.string)
-                return "Installed \(pin.label) (sha256 \(pin.tarballSHA256.prefix(12))…)"
-            },
-            MCPTool(name: "securitycage_scan", description: "Run SecurityCage's free offline plan on a repo or PR checkout. Pass `changed_files` to scope to a pull request. PR code is treated as untrusted by default.",
-                    schema: schema(["repo": repoProp, "changed_files": ("array", "Paths changed by the PR"), "trust_repo_config": ("boolean", "Only for repos you own")])) { a in
-                let r = try repo(a)
-                let changed = a["changed_files"]?.array?.compactMap(\.string)
-                let res = try await SecurityCageManager().plan(repo: r.url, changed: changed, untrusted: a["trust_repo_config"]?.bool != true)
-                if res.findings.isEmpty { return "No items. \(res.surfaces) entry point(s) checked." }
-                return res.findings.prefix(5).map { "[\($0.severity.label) · \($0.certainty ?? "?")] \($0.title) — \($0.file)\n  fix: \($0.fixPrompt ?? $0.advice)" }.joined(separator: "\n") + "\n\(res.findings.count) item(s) total."
-            },
-            MCPTool(name: "create_branch", description: "Create and switch to a new branch.", schema: schema(["repo": repoProp, "name": ("string", "Branch name")], required: ["name"])) { a in
-                guard let n = a["name"]?.string else { throw ProviderError(message: "name required") }
-                try await repo(a).createBranch(n); return "Switched to \(n)"
-            },
-            MCPTool(name: "commit_all", description: "Stage everything and commit.", schema: schema(["repo": repoProp, "message": ("string", "Commit message")], required: ["message"])) { a in
-                guard let m = a["message"]?.string else { throw ProviderError(message: "message required") }
-                let r = try repo(a)
-                let findings = try await SecurityScanner().scanWorkingTree(r).filter { $0.severity >= .high }
-                if !findings.isEmpty { throw ProviderError(message: "Refusing to commit — high-severity findings:\n" + findings.map(finding).joined(separator: "\n")) }
-                try await r.stageAll(); try await r.commit(m); return "Committed."
-            },
-            MCPTool(name: "ci_list_workflows", description: "List GitHub Actions jobs runnable locally via act.", schema: schema(["repo": repoProp])) { a in
-                try await ActRunner().workflows(in: repo(a).url).map { "\($0.file) :: \($0.job) (\($0.events))" }.joined(separator: "\n")
-            },
-            MCPTool(name: "ci_run", description: "Run a workflow/job locally with act (or on a LAN runner if `server` is set). Returns the log tail.",
-                    schema: schema(["repo": repoProp, "workflow": ("string", "Workflow file name"), "job": ("string", "Job id"), "event": ("string", "Event (default push)"), "server": ("string", "Name of configured LAN CI server")])) { a in
-                let r = try repo(a)
-                var req = CIRunRequest(repoPath: r.url.path, workflowFile: a["workflow"]?.string, job: a["job"]?.string, event: a["event"]?.string ?? "push")
-                req.dryRun = false
-                let runner: CIRunner
-                if let s = a["server"]?.string, let cfg = CIServerStore.load().first(where: { $0.name == s }), let rr = cfg.runner() { runner = rr } else { runner = ActRunner() }
-                var log: [String] = [], ok = false
-                for try await e in runner.run(req) { switch e { case .log(let l): log.append(l); case .finished(let s): ok = s } }
-                return (ok ? "PASSED" : "FAILED") + "\n" + log.suffix(80).joined(separator: "\n")
-            },
-        ]
+    static func describe(_ a: Action) -> JSONValue {
+        ["name": .string(a.id), "title": .string(a.title), "description": .string("[\(a.tier.rawValue)] " + a.summary), "inputSchema": a.inputSchema,
+         "annotations": ["readOnlyHint": .bool(a.tier == .read), "destructiveHint": .bool(a.tier == .destructive), "idempotentHint": .bool(a.tier == .read), "openWorldHint": false]]
+    }
+
+    // MARK: tools/call
+    private func call(id: JSONValue, params: JSONValue) async -> JSONValue {
+        func ok(_ r: JSONValue) -> JSONValue { ["jsonrpc": "2.0", "id": id, "result": r] }
+        func text(_ s: String, error: Bool = false) -> JSONValue {
+            var r: JSONValue = ["content": [["type": "text", "text": .string(ActionRegistry.clip(s))]]]
+            if error, case .object(var o) = r { o["isError"] = true; r = .object(o) }
+            return ok(r)
+        }
+        guard let name = params["name"]?.string else { return Self.error(id, -32602, "Invalid params: name required") }
+        let who = client.value
+        guard let action = registry.action(name) else {
+            audit?.record(client: who, tool: name, tier: nil, outcome: .invalid, args: params["arguments"] ?? [:], result: "unknown tool", millis: 0)
+            return Self.error(id, -32602, "Unknown tool: \(name.prefix(60))")
+        }
+        let args = params["arguments"] ?? [:]
+        if let problem = action.validate(args) {
+            audit?.record(client: who, tool: name, tier: action.tier, outcome: .invalid, args: args, result: problem, millis: 0)
+            return text("Invalid arguments: \(problem)", error: true)
+        }
+        let p = policy()
+        guard p.allows(action.tier) else {
+            let msg = "\(action.tier.label) actions are turned off for agents. Turn them on in Committo → Settings → MCP."
+            audit?.record(client: who, tool: name, tier: action.tier, outcome: .denied, args: args, result: msg, millis: 0)
+            return text(msg, error: true)
+        }
+        if action.tier == .destructive, args["confirm"]?.bool != true {
+            let msg = "'\(name)' is destructive and was NOT run. Tell the user exactly what it will do, and call it again with confirm: true only after they agree."
+            audit?.record(client: who, tool: name, tier: action.tier, outcome: .needsConfirmation, args: args, result: msg, millis: 0)
+            return text(msg, error: true)
+        }
+        let start = Date()
+        func ms() -> Int { Int(Date().timeIntervalSince(start) * 1000) }
+        do {
+            let out = try await action.handler(ActionArgs(args))
+            audit?.record(client: who, tool: name, tier: action.tier, outcome: .ok, args: args, result: out, millis: ms())
+            return text(out)
+        } catch {
+            let msg = "Error: \(error.localizedDescription)"
+            audit?.record(client: who, tool: name, tier: action.tier, outcome: .error, args: args, result: msg, millis: ms())
+            return text(msg, error: true)
+        }
     }
 }
 
