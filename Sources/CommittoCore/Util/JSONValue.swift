@@ -33,7 +33,24 @@ public enum JSONValue: Codable, Hashable, Sendable {
     public var array: [JSONValue]? { if case .array(let a) = self { return a }; return nil }
     public var object: [String: JSONValue]? { if case .object(let o) = self { return o }; return nil }
 
-    public static func parse(_ s: String) -> JSONValue? { try? JSONDecoder().decode(JSONValue.self, from: Data(s.utf8)) }
+    /// Malformed input returns nil. Built from `JSONSerialization` output, never `JSONDecoder`: swift-corelibs-foundation's
+    /// decoder can trap (a `try!` while building dictionaries, e.g. with duplicate keys) instead of throwing.
+    public static func parse(_ s: String) -> JSONValue? {
+        guard let any = try? JSONSerialization.jsonObject(with: Data(s.utf8), options: [.fragmentsAllowed]) else { return nil }
+        return from(any)
+    }
+    private static func from(_ any: Any) -> JSONValue? {
+        switch any {
+        case is NSNull: return .null
+        case let n as NSNumber:
+            if CFGetTypeID(n) == CFBooleanGetTypeID() { return .bool(n.boolValue) }
+            return .number(n.doubleValue)
+        case let s as String: return .string(s)
+        case let a as [Any]: return .array(a.compactMap { from($0) })
+        case let o as [String: Any]: return .object(o.compactMapValues { from($0) })
+        default: return nil
+        }
+    }
     public func serialized(pretty: Bool = false) -> String {
         let e = JSONEncoder()
         e.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys] : [.sortedKeys, .withoutEscapingSlashes]
