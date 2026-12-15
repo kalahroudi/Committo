@@ -43,7 +43,7 @@ Ground rules
 - Work in small PRs against `main`. `main` is protected: open a PR, wait for CI (core-linux, app-macos), sign commits.
 
 Current state: M0, M1, M1.5 (daily driver to replace Tower) and M2 (built-in 3-way merge editor) are done: the app builds, launches and is used daily;
-Core has 480 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
+Core has 509 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
 (`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Merge preview, the commit composer and branch and remote management (switch sheet, detached-HEAD banner, remotes, annotated and moved tags) are done too. Next is M3:
 PRs/issues with gates (SPEC section 7). Run Scripts/ci-local.sh before pushing.
 
@@ -110,7 +110,7 @@ A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, b
 - **PR deep dive**: risk score, offline security scan of added lines, check runs, agent review, post as comment (GitHub + GitLab).
 - **Security scan**: secrets, risky code patterns, CI/workflow red flags, sensitive files; OSV.dev client for dependency CVEs.
 - **Agents**: Claude Code headless (`claude -p --output-format stream-json`), direct APIs (Anthropic, OpenAI-compatible), CLI adapters (Codex, Gemini CLI, Aider, Command Code, dsh — editable templates), and an **MCP bridge** that wraps any MCP server tool as an agent.
-- **MCP server for agents** (`committo mcp`): list repos, status, log, diff, security scan, Agent Lens, create branch, commit (refuses on high-severity findings), CI list/run.
+- **MCP server for agents** (`committo mcp`): 83 tools generated from one action registry (repos, status, log, diff, branches, stash, tags, push, history tools, branch clean-up, restack, range-diff, history scrub, pull requests, issues, repo wizard, security scan, Agent Lens, CI). Three risk tiers (read, write, destructive) you switch in Settings → MCP; destructive is off by default and each call needs `confirm: true`; every call is audited.
 - **Local CI**: [`act`](https://github.com/nektos/act) integration, plus `committo ci-serve` to turn any box on your LAN into a runner (Bonjour-discoverable, bearer-token auth).
 - **Auth**: `gh` CLI reuse / `gh auth login --web`, OAuth device flow (GitHub, GitLab; bring your own OAuth client id), PKCE helper for others, personal access tokens for GitHub, GitLab, Bitbucket, Azure DevOps, Gitea. Secrets live in the Keychain.
 - Insights: contribution heatmap, contributors, churn hotspots (Swift Charts / Canvas).
@@ -120,7 +120,7 @@ A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, b
 ```sh
 (cd engine && cargo build --release)   # optional Rust engine for large projects; the app finds it in engine/target in dev
 swift build            # core + CLI on Linux or macOS; app target on macOS only
-swift test             # 480 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
+swift test             # 509 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
 Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the icon)
 ```
 
