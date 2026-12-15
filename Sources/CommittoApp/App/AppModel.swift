@@ -48,6 +48,8 @@ final class AppModel {
     var statusVersion = 0
     var showPalette = false
     var showClone = false
+    /// New repository wizard (SPEC §6).
+    var showNewRepo = false
     var showStash = false
     /// Repository tool sheets (add / remove submodule, orphan branch, maintenance, sparse checkout, LFS clean-up).
     var repoTool: RepoToolSheet?

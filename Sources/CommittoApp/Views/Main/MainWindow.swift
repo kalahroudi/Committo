@@ -25,6 +25,7 @@ struct MainWindow: View {
         }
         .sheet(isPresented: $model.showPalette) { CommandPalette() }
         .sheet(isPresented: $model.showClone) { CloneSheet() }
+        .sheet(isPresented: $model.showNewRepo) { NewRepoSheet() }
         .sheet(isPresented: $model.showStash) { StashSheet() }
         .sheet(item: $model.addProject) { AddProjectSheet(folder: $0.url) }
         .sheet(item: $model.pushRequest) { PushSheet(request: $0) }
@@ -111,6 +112,7 @@ struct MainWindow: View {
                 Divider()
                 Button("Fork repository…", systemImage: "tuningfork") { model.forkSheet = .fork }
                 Button("Clone repository…", systemImage: "square.and.arrow.down") { model.showClone = true }
+                Button("New repository…", systemImage: "plus.square.on.square") { model.showNewRepo = true }
             } label: { Label("More", systemImage: "ellipsis.circle") }
             .help("Fork, sync with upstream, clone")
         }
@@ -290,6 +292,7 @@ struct WelcomeView: View {
             HStack(spacing: 12) {
                 WelcomeTile(title: "Open", subtitle: "An existing repository", symbol: "folder") { model.pickFolderAndOpen() }
                 WelcomeTile(title: "Clone", subtitle: "From a URL or account", symbol: "square.and.arrow.down") { model.showClone = true }
+                WelcomeTile(title: "New", subtitle: "Create and publish a repo", symbol: "plus.square.on.square") { model.showNewRepo = true }
                 WelcomeTile(title: "Add Project", subtitle: "Put any folder under git", symbol: "plus.rectangle.on.folder") { model.pickFolderToAdd() }
             }
             if !model.recents.isEmpty {
@@ -360,6 +363,7 @@ struct CommandPalette: View {
             .init(title: "Keyboard shortcuts", symbol: "keyboard", hint: "⌘/") { m in m.afterPalette { m.showShortcuts = true } },
             .init(title: "Switch repository…", symbol: "shippingbox", hint: "⇧⌘O") { $0.showRepoSwitcher = true },
             .init(title: "Clone repository…", symbol: "square.and.arrow.down") { $0.showClone = true },
+            .init(title: "New repository…", symbol: "plus.square.on.square", hint: "⇧⌘N") { m in m.afterPalette { m.showNewRepo = true } },
             .init(title: "Fork repository…", symbol: "tuningfork") { $0.forkSheet = .fork },
             .init(title: "Sync with upstream…", symbol: "arrow.triangle.merge", key: "fork-sync") { $0.forkSheet = .sync },
             .init(title: "Add upstream remote…", symbol: "link", key: "fork-upstream") { $0.forkSheet = .addUpstream },

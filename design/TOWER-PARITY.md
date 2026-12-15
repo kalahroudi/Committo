@@ -19,6 +19,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
   - Clone sheet: shallow, branch, submodules, LFS mode, progress, cancel.
   - Add Project with the Rust engine: scan, ignore and LFS suggestions, staged first commit with progress.
   - Fork and sync with upstream.
+  - New Repository wizard (M4): files, create on GitHub/GitLab/Bitbucket, push, branch protection presets, first CI run; resumes after a failure.
 - **Everyday work:**
   - Line and hunk staging, discard with confirmation.
   - Commit composer: templates, co-author picker, signoff, message history (↑ recalls, failed attempts kept), 50/72 hints, fixup/squash for autosquash, empty commit, amend keeping the message, skip hooks once.

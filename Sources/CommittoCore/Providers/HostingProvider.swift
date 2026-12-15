@@ -49,6 +49,13 @@ public protocol HostingProvider: Sendable {
     /// A comment on one line of the new version of `path` in the pull request.
     func addReviewComment(repo: String, number: Int, path: String, line: Int, body: String, commitSHA: String) async throws
     func submitReview(repo: String, number: Int, verdict: ReviewVerdict, body: String) async throws
+
+    /// Creates an empty repository on the provider (repo wizard, SPEC §6.5).
+    func createRepository(_ r: NewRemoteRepo) async throws -> RemoteRepo
+    /// Whether (and how well) this provider can apply a branch-protection rule (SPEC §6.7).
+    func protectionSupport(for rule: ProtectionRule) -> RuleSupport
+    /// Applies these rules to the branch in `spec` with the provider's own API.
+    func applyProtection(repo: String, spec: RulesetSpec, rules: [ProtectionRule]) async throws
 }
 
 public extension HostingProvider {

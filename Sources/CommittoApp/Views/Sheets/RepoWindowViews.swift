@@ -90,6 +90,7 @@ struct RepoSwitcherList: View {
             HStack(spacing: 14) {
                 Button { model.showRepoSwitcher = false; model.pickFolderAndOpen() } label: { Label("Open…", systemImage: "folder") }
                 Button { model.showRepoSwitcher = false; model.showClone = true } label: { Label("Clone…", systemImage: "square.and.arrow.down") }
+                Button { model.showRepoSwitcher = false; model.showNewRepo = true } label: { Label("New…", systemImage: "plus.square.on.square") }
                 Button { model.showRepoSwitcher = false; model.pickFolderToAdd() } label: { Label("Add Project…", systemImage: "plus.rectangle.on.folder") }
                 Spacer()
                 Button { model.showRepoSwitcher = false; model.openNewWindow?(model.current?.url) } label: { Image(systemName: "macwindow.badge.plus") }
