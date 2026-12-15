@@ -50,6 +50,8 @@ public final class MCPServer: Sendable {
         if trimmed.isEmpty { return nil }
         if line.utf8.count > Self.maxMessageBytes { return Self.error(.null, -32600, "Message too large (max \(Self.maxMessageBytes) bytes)").serialized() }
         if Self.depth(of: trimmed) > Self.maxDepth { return Self.error(.null, -32700, "JSON nested too deeply").serialized() }
+        // Raw control characters are never valid JSON; swift-corelibs' decoder traps on them instead of throwing, so refuse them first.
+        if trimmed.utf8.contains(where: { $0 < 0x20 && $0 != 0x09 && $0 != 0x0A && $0 != 0x0D }) { return Self.error(.null, -32700, "Parse error: control character").serialized() }
         guard let msg = JSONValue.parse(trimmed) else { return Self.error(.null, -32700, "Parse error").serialized() }
         return await handle(msg)?.serialized()
     }
