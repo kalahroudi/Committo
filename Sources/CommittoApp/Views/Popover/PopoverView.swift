@@ -46,6 +46,7 @@ struct PopoverView: View {
         let items: [(String, String, () -> Void)] = [
             ("Open", "folder", { model.pickFolderAndOpen() }),
             ("Clone", "square.and.arrow.down", { model.openMainWindow?(); model.closePopover?(); model.showClone = true }),
+            ("New", "plus.square.on.square", { model.openMainWindow?(); model.closePopover?(); model.showNewRepo = true }),
             ("Fetch all", "arrow.triangle.2.circlepath", { model.fetchAll() }),
             ("Lens", "eye.circle", { model.pane = .lens; model.openMainWindow?(); model.closePopover?() }),
             ("Scan", "lock.shield", { model.pane = .security; model.openMainWindow?(); model.closePopover?() }),

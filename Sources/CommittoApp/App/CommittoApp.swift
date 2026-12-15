@@ -11,6 +11,7 @@ struct CommittoApp: App {
             .commands {
                 CommandGroup(replacing: .newItem) {
                     Button("New Window") { WindowManager.shared.openWindow(nil) }.keyboardShortcut("n", modifiers: .command)
+                    Button("New Repository…") { WindowManager.shared.activeModel.showNewRepo = true }.keyboardShortcut("n", modifiers: [.command, .shift])
                 }
                 CommandGroup(replacing: .help) {
                     Button("Keyboard Shortcuts") { WindowManager.shared.activeModel.showShortcuts = true }.keyboardShortcut("/", modifiers: .command)
