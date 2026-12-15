@@ -373,7 +373,16 @@ final class RepoWizardTests: XCTestCase {
         do { _ = try await task.value; XCTFail("cancelled run must not succeed") } catch {}
         XCTAssertLessThan(Date().timeIntervalSince(started), 30, "git and its hook were killed, not waited for")
         let pid = (try? String(contentsOf: root.appendingPathComponent("hook.pid"), encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        if let pid { XCTAssertNotEqual(kill(pid, 0), 0, "no orphaned hook process") }
+        if let pid {
+            // A killed process may linger as a zombie when nothing reaps it (containers without init); that is not alive.
+            var alive = true
+            for _ in 0..<40 where alive {
+                let stat = (try? await Shell.run("ps", ["-o", "stat=", "-p", "\(pid)"]))?.stdout.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                alive = !(stat.isEmpty || stat.hasPrefix("Z"))
+                if alive { try await Task.sleep(nanoseconds: 50_000_000) }
+            }
+            XCTAssertFalse(alive, "no orphaned hook process")
+        }
         let pushed = await bareHas("main"); XCTAssertFalse(pushed)
         let head = try await Shell.check("git", ["log", "--format=%s"], cwd: p.folder)
         XCTAssertEqual(head.trimmingCharacters(in: .whitespacesAndNewlines), "Initial commit")
