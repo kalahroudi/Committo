@@ -52,7 +52,7 @@ public final class AuditLog: Sendable {
     public static let shared = AuditLog()
     public let file: URL
     public let maxEntries: Int, maxBytes: Int
-    private let lock = Locked<Void>(())
+    private let lock = Locked<Int>(0)
 
     public init(file: URL = RepoStore.supportDirectory.appendingPathComponent("mcp-audit.jsonl"), maxEntries: Int = 1_000, maxBytes: Int = 512 * 1024) {
         self.file = file; self.maxEntries = maxEntries; self.maxBytes = maxBytes
