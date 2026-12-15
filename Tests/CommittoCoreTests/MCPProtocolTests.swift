@@ -104,6 +104,16 @@ final class MCPProtocolTests: XCTestCase {
         XCTAssertNotNil(r?["result"], "brackets inside strings do not count as nesting")
     }
 
+    func testControlCharactersAreAParseErrorNotATrap() async {
+        let s = server(Counter())
+        for line in ["{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"pi\u{1}ng\"}", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"pi\tng\"}", "\u{1}{}"] {
+            let r = JSONValue.parse(await s.handleLine(line) ?? "")
+            XCTAssertEqual(r?["error"]?["code"]?.int, -32700, line)
+        }
+        let ok = JSONValue.parse(await s.handleLine("{\"jsonrpc\":\"2.0\",\t\"id\":1,\"method\":\"ping\"}") ?? "")
+        XCTAssertNotNil(ok?["result"], "tabs between tokens are fine")
+    }
+
     func testArgumentProblemsAreToolErrorsNotCrashes() async {
         let ran = Counter(); let s = server(ran)
         var r = await call(s, "look", ["q": 5]); XCTAssertTrue(isError(r)); XCTAssertTrue(text(r).hasPrefix("Invalid arguments"))

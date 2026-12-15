@@ -44,6 +44,16 @@ public final class MCPServer: Sendable {
         return maxD
     }
 
+    /// A control character inside a string, or anywhere other than as whitespace between tokens.
+    static func hasBadControl(_ s: String) -> Bool {
+        var inStr = false, esc = false
+        for b in s.utf8 {
+            if inStr { if esc { esc = false } else if b == 0x5C { esc = true } else if b == 0x22 { inStr = false } else if b < 0x20 { return true }; continue }
+            if b == 0x22 { inStr = true } else if b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D { return true }
+        }
+        return false
+    }
+
     /// One line in, at most one line out. Never throws or crashes on malformed input.
     public func handleLine(_ line: String) async -> String? {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -51,7 +61,7 @@ public final class MCPServer: Sendable {
         if line.utf8.count > Self.maxMessageBytes { return Self.error(.null, -32600, "Message too large (max \(Self.maxMessageBytes) bytes)").serialized() }
         if Self.depth(of: trimmed) > Self.maxDepth { return Self.error(.null, -32700, "JSON nested too deeply").serialized() }
         // Raw control characters are never valid JSON; swift-corelibs' decoder traps on them instead of throwing, so refuse them first.
-        if trimmed.utf8.contains(where: { $0 < 0x20 && $0 != 0x09 && $0 != 0x0A && $0 != 0x0D }) { return Self.error(.null, -32700, "Parse error: control character").serialized() }
+        if Self.hasBadControl(trimmed) { return Self.error(.null, -32700, "Parse error: control character").serialized() }
         guard let msg = JSONValue.parse(trimmed) else { return Self.error(.null, -32700, "Parse error").serialized() }
         return await handle(msg)?.serialized()
     }
