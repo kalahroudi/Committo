@@ -36,14 +36,30 @@ public enum JSONValue: Codable, Hashable, Sendable {
     /// Malformed input returns nil. Built from `JSONSerialization` output, never `JSONDecoder`: swift-corelibs-foundation's
     /// decoder can trap (a `try!` while building dictionaries, e.g. with duplicate keys) instead of throwing.
     public static func parse(_ s: String) -> JSONValue? {
-        guard let any = try? JSONSerialization.jsonObject(with: Data(s.utf8), options: [.fragmentsAllowed]) else { return nil }
+        guard !hasTrailingComma(s), let any = try? JSONSerialization.jsonObject(with: Data(s.utf8), options: [.fragmentsAllowed]) else { return nil }
         return from(any)
+    }
+    /// `JSONSerialization` tolerates `{"a":1,}` on some platforms; JSON does not.
+    private static func hasTrailingComma(_ s: String) -> Bool {
+        var inStr = false, esc = false, comma = false
+        for b in s.utf8 {
+            if inStr { if esc { esc = false } else if b == 0x5C { esc = true } else if b == 0x22 { inStr = false }; continue }
+            switch b {
+            case 0x20, 0x09, 0x0A, 0x0D: continue
+            case 0x2C: comma = true; continue
+            case 0x7D, 0x5D: if comma { return true }
+            case 0x22: inStr = true
+            default: break
+            }
+            comma = false
+        }
+        return false
     }
     private static func from(_ any: Any) -> JSONValue? {
         switch any {
         case is NSNull: return .null
         case let n as NSNumber:
-            if CFGetTypeID(n) == CFBooleanGetTypeID() { return .bool(n.boolValue) }
+            if String(cString: n.objCType) == "c" { return .bool(n.boolValue) }  // JSON booleans only; parsed integers never use the char type
             return .number(n.doubleValue)
         case let s as String: return .string(s)
         case let a as [Any]: return .array(a.compactMap { from($0) })
