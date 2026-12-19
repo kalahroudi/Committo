@@ -140,6 +140,18 @@ extension AppModel {
         }
     }
 
+    /// The agent judges each step in a scratch worktree (SPEC §7.3).
+    func runBisect(symptom: String) {
+        guard let agent else { return }
+        perform("\(agent.displayName) is testing each step", key: "bisect", cancellable: true) { [weak self] r in
+            let found = try await r.runBisect(agent: agent, symptom: symptom)
+            await MainActor.run {
+                if let found { self?.postFirstBad(found) }
+                else { self?.ops.post(Notice(kind: .info, title: "Bisect could not narrow it to one commit", details: "Only skipped commits are left.")) }
+            }
+        }
+    }
+
     func resetBisect() {
         perform("Ending bisect", key: "bisect", success: "Bisect ended. Back where you started.") { try await $0.resetBisect() }
     }

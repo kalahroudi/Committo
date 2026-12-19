@@ -26,6 +26,10 @@ public protocol HostingProvider: Sendable {
     func comment(repo: String, number: Int, body: String) async throws
     func createPullRequest(repo: String, title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest
     func merge(repo: String, number: Int, method: String) async throws
+    /// Merges only if the head is still `sha`; `whenChecksPass` turns on the provider's auto-merge instead.
+    func merge(repo: String, number: Int, method: String, sha: String, whenChecksPass: Bool) async throws
+    /// Ruleset locks, required checks and approvals, and reviews for one pull request (SPEC §7.2, §7.6).
+    func mergeContext(repo: String, number: Int, base: String) async throws -> MergeContext
     /// Registers an SSH public key as a *signing* key (not an authentication key) so commits show as verified.
     func uploadSigningKey(title: String, publicKey: String) async throws
     /// Adds an ASCII-armored GPG public key to the signed-in account, so commits signed with it show as verified.
