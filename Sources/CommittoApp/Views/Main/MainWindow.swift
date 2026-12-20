@@ -352,6 +352,7 @@ struct CommandPalette: View {
             .init(title: "Undo last action", symbol: "arrow.uturn.backward", hint: "⌥⌘Z", key: "undo") { $0.undo() },
             .init(title: "Merge…", symbol: "arrow.triangle.merge", key: "merge") { $0.showMerge(afterDismiss: true) },
             .init(title: "Rebase onto…", symbol: "arrow.triangle.capsulepath", key: "merge") { $0.showMerge(mode: .rebase, afterDismiss: true) },
+            .init(title: "Scan all files for secrets", symbol: "doc.text.magnifyingglass") { m in m.secretScanRequested = true; m.pane = .security },
             .init(title: "Remove a file from all history…", symbol: "eraser", key: "scrub") { m in m.afterPalette { m.scrubRequest = ScrubRequest() } },
             .init(title: "Stage all changes", symbol: "plus.circle", key: "stage-all") { $0.stageAllWithProgress() },
             .init(title: "Stash changes…", symbol: "tray.and.arrow.down", key: "stash") { $0.showStash = true },

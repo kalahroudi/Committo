@@ -174,6 +174,27 @@ public enum Engine {
         }
     }
 
+    // MARK: one-shot jobs
+
+    /// Runs an engine command that reads `stdin` and answers with a single `done` event.
+    static func result<T: Decodable>(_ type: T.Type, _ exe: String, _ args: [String], stdin: String) async throws -> T {
+        let r = try await Shell.run(exe, args, stdin: stdin)
+        let line = r.stdout.split(separator: "\n").last.map { Data($0.utf8) } ?? Data()
+        guard let head = try? decoder.decode(Line.self, from: line) else { throw EngineError(message: "The engine failed (exit \(r.status))") }
+        if head.event == "error" { throw EngineError(message: head.message ?? "The engine failed") }
+        return try decoder.decode(T.self, from: line)
+    }
+
+    struct DiskUsage: Decodable { let sizes: [[Int64]] }
+
+    /// Size in bytes and file count of each of `paths` (relative to `root`), in order.
+    public static func diskUsage(_ root: URL, paths: [String], exe: String) async throws -> [(bytes: Int64, files: Int)] {
+        // The user is waiting on this one, so it keeps normal priority.
+        let out = try await result(DiskUsage.self, exe, ["du", root.path, "--priority", "normal"], stdin: paths.joined(separator: "\0"))
+        guard out.sizes.count == paths.count, out.sizes.allSatisfy({ $0.count == 2 }) else { throw EngineError(message: "The engine returned an incomplete size list") }
+        return out.sizes.map { ($0[0], Int($0[1])) }
+    }
+
     // MARK: stage
 
     /// Stages every pending change (or just `paths`) with progress. Cancel by ending iteration.

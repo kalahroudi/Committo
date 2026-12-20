@@ -112,6 +112,70 @@ public struct SecurityScanner: Sendable {
     }
 }
 
+/// What a whole-tree secret scan found.
+public struct TreeScan: Decodable, Sendable {
+    public struct Match: Decodable, Sendable { let rule: String, file: String, line: Int, snippet: String }
+    let findings: [Match]
+    /// Files read, and binary or oversized files left out.
+    public let files: Int, skipped: Int
+    /// All matches, which can exceed the number returned.
+    public let total: Int
+}
+
+extension SecurityScanner {
+    static let maxTreeFileBytes = 5 << 20
+    static let maxTreeFindings = 1000
+
+    static var secretRules: [Rule] { rules.filter { $0.id.hasPrefix("secret.") } }
+
+    /// Looks for credentials in every file of the working tree (tracked and untracked, not ignored;
+    /// history is not read). Runs in `committo-engine`, which gets its rules from here, or in Swift
+    /// without it.
+    public func scanTree(_ repo: GitRepository, engine: String? = Engine.locate()) async throws -> (findings: [Finding], files: Int, skipped: Int, total: Int) {
+        var scan: TreeScan?
+        if let engine {
+            let rules = Self.secretRules.map { JSONValue.object(["id": .string($0.id), "pattern": .string($0.regex.pattern), "redact": .bool($0.redact)]) }
+            let input = JSONValue.object(["rules": .array(rules), "sensitive_files": .array(Self.sensitiveFiles.map { .string($0) })]).serialized()
+            do {
+                scan = try await Engine.result(TreeScan.self, engine, ["secrets", repo.url.path, "--priority", "normal",
+                                               "--max-mb", String(Self.maxTreeFileBytes >> 20), "--max-findings", String(Self.maxTreeFindings)], stdin: input)
+            } catch is CancellationError { throw CancellationError() }
+            catch {} // an older or broken engine: scan here instead
+        }
+        let s: TreeScan
+        if let scan { s = scan } else { s = try await scanTreeHere(repo) }
+        let findings = s.findings.map { m in
+            if let r = Self.secretRules.first(where: { $0.id == m.rule }) {
+                return Finding(rule: r.id, title: r.title, severity: r.severity, file: m.file, line: m.line, snippet: m.snippet, advice: r.advice)
+            }
+            return Finding(rule: m.rule, title: "Sensitive file", severity: .high, file: m.file, line: m.line, snippet: m.snippet, advice: "Remove from the repo and add to .gitignore.")
+        }
+        return (findings.sorted { $0.severity > $1.severity }, s.files, s.skipped, s.total)
+    }
+
+    private func scanTreeHere(_ repo: GitRepository) async throws -> TreeScan {
+        let out = try await repo.git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        var seen = Set<String>(), found: [TreeScan.Match] = [], files = 0, skipped = 0
+        for path in out.split(separator: "\0").map(String.init) where seen.insert(path).inserted {
+            try Task.checkCancellation()
+            let full = repo.url.appendingPathComponent(path)
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: full.path), attrs[.type] as? FileAttributeType == .typeRegular else { continue }
+            let base = full.lastPathComponent
+            if Self.sensitiveFiles.contains(where: { base.hasSuffix($0) }) { found.append(.init(rule: "file.sensitive", file: path, line: 1, snippet: base)) }
+            guard (attrs[.size] as? NSNumber)?.intValue ?? 0 <= Self.maxTreeFileBytes,
+                  let data = try? Data(contentsOf: full), !data.prefix(8192).contains(0) else { skipped += 1; continue }
+            files += 1
+            // Split on the newline scalar: "\r\n" is a single Character, so a Character split would miss it.
+            for (i, line) in String(decoding: data, as: UTF8.self).unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                for f in scanLine(String(line), file: path, line: i + 1) where f.rule.hasPrefix("secret.") {
+                    found.append(.init(rule: f.rule, file: path, line: f.line, snippet: f.snippet))
+                }
+            }
+        }
+        return TreeScan(findings: Array(found.prefix(Self.maxTreeFindings)), files: files, skipped: skipped, total: found.count)
+    }
+}
+
 /// Dependency vulnerability lookup via OSV.dev (public, keyless).
 public struct OSVClient: Sendable {
     public struct Vuln: Codable, Hashable, Sendable { public let id: String; public let summary: String? }

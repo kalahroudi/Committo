@@ -10,6 +10,8 @@ var targets: [Target] = [
     .target(name: "CommittoCore"),
     // `committo mcp` (stdio MCP server), `committo ci-serve`, `committo scan`.
     .executableTarget(name: "committo-cli", dependencies: ["CommittoCore"]),
+    // SPEC §16 benchmarks, run by Scripts/bench.sh; never part of `swift test`.
+    .executableTarget(name: "committo-bench", dependencies: ["CommittoCore"]),
     .testTarget(name: "CommittoCoreTests", dependencies: ["CommittoCore"]),
 ]
 #if os(macOS)

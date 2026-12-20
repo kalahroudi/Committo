@@ -85,6 +85,8 @@ final class AppModel {
     /// Range-diff sheet and remove-from-history sheet (`Views/Sheets/HistoryToolsViews.swift`).
     var rangeDiffRequest: RangeDiffRequest?
     var scrubRequest: ScrubRequest?
+    /// ⌘K or the Security header asked for a whole-tree secret scan; the Security pane takes it.
+    var secretScanRequested = false
     /// Branch dropped onto another in Branches: the merge / rebase choices.
     var branchDrop: BranchDropRequest?
     /// A commit message prepared by an operation (squash); the commit box takes it once.

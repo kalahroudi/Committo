@@ -18,6 +18,15 @@ struct CommittoCLI {
             for f in findings { print("[\(f.severity.label)] \(f.title) — \(f.file):\(f.line)") }
             exit(findings.contains { $0.severity >= .high } ? 1 : 0)
 
+        case "secrets":
+            let path = args.dropFirst().first ?? FileManager.default.currentDirectoryPath
+            do {
+                let r = try await SecurityScanner().scanTree(GitRepository(url: URL(fileURLWithPath: path)))
+                for f in r.findings { print("[\(f.severity.label)] \(f.title) — \(f.file):\(f.line)  \(f.snippet)") }
+                print("\(r.total) finding(s) in \(r.files) file(s); \(r.skipped) binary or large file(s) skipped.")
+                exit(r.findings.contains { $0.severity >= .high } ? 1 : 0)
+            } catch { print("error: \(error.localizedDescription)"); exit(3) }
+
         case "securitycage":
             let sc = SecurityCageManager()
             let sub = args.dropFirst().first ?? "status"
@@ -66,6 +75,7 @@ struct CommittoCLI {
 
               committo mcp                      Run the MCP server on stdio (add to Claude Code, Cursor, Codex, ...)
               committo scan [path]              Security-scan uncommitted changes (exit 1 on high/critical)
+              committo secrets [path]           Secret-scan every file in the working tree, not history (exit 1 on high/critical)
               committo securitycage [status|install [sha]|update|rollback|scan <path>]
                                                 Install/pin/update SecurityCage and scan a repo or PR checkout
               committo ci-serve [--port N] [--token T]

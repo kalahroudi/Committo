@@ -5,9 +5,11 @@
 //! The engine lowers its own CPU and disk priority by default so the UI stays responsive.
 
 mod args;
+mod du;
 mod emit;
 mod priority;
 mod scan;
+mod secrets;
 mod stage;
 
 use std::process::ExitCode;
@@ -15,6 +17,8 @@ use std::process::ExitCode;
 const USAGE: &str = "usage:
   committo-engine scan <dir> [--large-mb N] [--threads N] [--top N] [--priority background|normal]
   committo-engine stage <repo> [--paths-from-stdin] [--priority background|normal]
+  committo-engine du <dir> [--threads N] [--priority background|normal]          (paths on stdin)
+  committo-engine secrets <dir> [--max-mb N] [--max-findings N] [--threads N]    (rules on stdin)
   committo-engine version";
 
 fn main() -> ExitCode {
@@ -36,6 +40,8 @@ fn main() -> ExitCode {
     let result = match cmd.as_str() {
         "scan" => scan::run(&parsed),
         "stage" => stage::run(&parsed),
+        "du" => du::run(&parsed),
+        "secrets" => secrets::run(&parsed),
         "version" => {
             emit::event(
                 "version",
