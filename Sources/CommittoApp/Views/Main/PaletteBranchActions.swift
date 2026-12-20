@@ -47,6 +47,12 @@ extension CommandPalette {
             .init(title: "New branch with no history (orphan)…", symbol: "plus.square.dashed", key: "orphan") { $0.repoTool = .orphan },
             .init(title: "Repository maintenance (gc, repack, prune, fsck)…", symbol: "wrench.and.screwdriver") { $0.repoTool = .maintenance },
             .init(title: "Sparse checkout…", symbol: "line.3.horizontal.decrease.circle", key: "sparse") { $0.repoTool = .sparse },
+            .init(title: "Partial clone (filter)…", symbol: "icloud.and.arrow.down", key: "partial-clone") { $0.repoTool = .partialClone },
+            .init(title: "Mailmap and attributes…", symbol: "doc.badge.gearshape") { $0.repoTool = .repoFiles },
+            .init(title: "Export ZIP of the current commit…", symbol: "doc.zipper", key: "export") { $0.exportZip("HEAD", label: "head") },
+            .init(title: "Save a bundle of every branch and tag…", symbol: "shippingbox.and.arrow.backward", key: "export") { $0.exportBundle() },
+            .init(title: "Fetch git notes", symbol: "note.text", key: "notes-sync") { $0.syncNotes(push: false) },
+            .init(title: "Push git notes", symbol: "note.text.badge.plus", key: "notes-sync") { $0.syncNotes(push: true) },
         ]
         if !model.submodules.isEmpty {
             for s in model.submodules.prefix(20) { a.append(.init(title: "Remove submodule \(s.path)…", symbol: "trash") { $0.repoTool = .removeSubmodule(s) }) }

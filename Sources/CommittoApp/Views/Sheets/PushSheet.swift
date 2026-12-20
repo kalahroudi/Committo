@@ -3,7 +3,7 @@ import CommittoCore
 
 /// Push with options: remote, remote branch, upstream, tags, and force-with-lease.
 /// The remote branch is fetched and compared first; a lease push only enables once the commits the remote will lose are shown.
-/// There is no plain `--force`: the lease always names the exact remote SHA that was reviewed here.
+/// The lease names the exact remote SHA reviewed here. Plain `--force` is under Advanced and is refused on protected branches.
 struct PushSheet: View {
     @Environment(AppModel.self) var model
     @Environment(\.dismiss) var dismiss
@@ -18,6 +18,8 @@ struct PushSheet: View {
     @State private var skipHooks = false
     @State private var tags = false
     @State private var lease = false
+    @State private var plainForce = false
+    @State private var protected = true
     /// SHA from the request (e.g. the remote tip before a rebase). Cleared by "Use the remote as it is now".
     @State private var expected: String?
     @State private var preview: PushPreview?
@@ -31,6 +33,7 @@ struct PushSheet: View {
     var remoteMoved: Bool { lease && expected != nil && preview != nil && preview?.remoteHead != expected }
     var canPush: Bool {
         guard ready, !remote.isEmpty, !remoteBranch.trimmingCharacters(in: .whitespaces).isEmpty, !checking, let p = preview else { return false }
+        if plainForce { return !protected }
         if lease { return !remoteMoved }
         return !p.needsForce
     }
@@ -49,9 +52,9 @@ struct PushSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(lease ? "Push with lease" : "Push") { push() }
+                Button(plainForce ? "Force push" : lease ? "Push with lease" : "Push") { push() }
                     .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-                    .tint(lease ? .orange : nil)
+                    .tint(plainForce ? .red : lease ? .orange : nil)
                     .disabled(!canPush)
             }
         }
@@ -86,11 +89,19 @@ struct PushSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle("Track this remote branch (set upstream)", isOn: $setUpstream)
                     Toggle("Push all tags", isOn: $tags)
-                    Toggle("Force with lease", isOn: $lease)
+                    Toggle("Force with lease", isOn: $lease).disabled(plainForce)
                         .help("Replace the remote branch, but only if it is still where it was when checked here. Never a plain --force.")
                     if model.hooksInfo?.pushHooks.isEmpty == false {
                         Toggle("Skip the pre-push hook this time", isOn: $skipHooks)
                             .help("git push --no-verify: the repository's pre-push hook does not run for this push")
+                    }
+                    DisclosureGroup("Advanced") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Toggle("Plain force (--force)", isOn: $plainForce).disabled(protected)
+                            Text(protected ? "Not available: \(remoteBranch) is protected."
+                                 : "Overwrites the remote even if someone pushed since you looked. Their commits can be lost. Prefer the lease.")
+                                .font(.caption).foregroundStyle(protected ? Color.secondary : .red).fixedSize(horizontal: false, vertical: true)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -116,11 +127,11 @@ struct PushSheet: View {
                         Button("Review the remote as it is now", systemImage: "arrow.clockwise") { expected = nil; Task { await loadPreview() } }.buttonStyle(.link).font(.callout)
                     }
                 } else if p.needsForce {
-                    if lease {
+                    if lease || plainForce {
                         Label("The remote will lose \(count(p.lost.count)):", systemImage: "trash.circle.fill").foregroundStyle(.red).font(.callout.weight(.semibold))
                         lostList(p.lost)
-                        Text("Only replaces \(remote)/\(p.remoteBranch) if it is still at \(String(p.remoteHead?.prefix(7) ?? "")). The old tip is kept as a backup ref.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        if !plainForce { Text("Only replaces \(remote)/\(p.remoteBranch) if it is still at \(String(p.remoteHead?.prefix(7) ?? "")). The old tip is kept as a backup ref.")
+                            .font(.caption).foregroundStyle(.secondary) }
                     } else {
                         Label(p.rewrittenLocally
                               ? "\(remote)/\(p.remoteBranch) still has \(count(p.lost.count)) you rewrote here. Turn on Force with lease to replace them."
@@ -178,13 +189,14 @@ struct PushSheet: View {
         guard let r = model.current, !remote.isEmpty else { return }
         let branch = remoteBranch.trimmingCharacters(in: .whitespaces)
         guard !branch.isEmpty else { preview = nil; return }
-        checking = true; previewError = nil
+        checking = true; previewError = nil; plainForce = false; protected = true
         defer { checking = false }
         remoteBranches = (try? await r.remoteBranchNames(remote)) ?? []
         do {
             let p = try await r.pushPreview(remote: remote, remoteBranch: branch)
             guard branch == remoteBranch.trimmingCharacters(in: .whitespaces) else { return }
             preview = p
+            protected = await r.isProtectedRemoteBranch(branch, remote: remote, patterns: model.cleanupPolicy.protectedPatterns)
             remoteBranches = (try? await r.remoteBranchNames(remote)) ?? remoteBranches
         } catch {
             preview = nil; previewError = GitErrorExplainer.explain(error).title
@@ -194,9 +206,9 @@ struct PushSheet: View {
     func push() {
         guard let p = preview else { return }
         let branch = remoteBranch.trimmingCharacters(in: .whitespaces)
-        // The lease names the tip shown above (or "" = the branch must still not exist). Never a bare --force.
-        let leaseOn: String? = lease ? (p.remoteHead ?? "") : nil
+        // The lease names the tip shown above (or "" = the branch must still not exist).
+        let leaseOn: String? = lease && !plainForce ? (p.remoteHead ?? "") : nil
         dismiss()
-        model.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn, skipHooks: skipHooks)
+        model.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn, skipHooks: skipHooks, plainForce: plainForce)
     }
 }

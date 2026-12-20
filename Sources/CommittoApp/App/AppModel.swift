@@ -316,12 +316,14 @@ final class AppModel {
     }
 
     /// Push with explicit options from the push sheet. `leaseOn` non-nil = force-with-lease on that SHA ("" = must not exist).
-    func push(remote: String, branch: String, setUpstream: Bool, tags: Bool, leaseOn: String?, skipHooks: Bool = false) {
+    func push(remote: String, branch: String, setUpstream: Bool, tags: Bool, leaseOn: String?, skipHooks: Bool = false, plainForce: Bool = false) {
         let dest = "\(remote)/\(branch)"
-        perform(leaseOn == nil ? "Pushing to \(dest)" : "Pushing to \(dest) with lease", key: "push", cancellable: true) { [weak self] r in
-            let backup = try await r.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn, skipHooks: skipHooks)
+        let patterns = cleanupPolicy.protectedPatterns
+        perform(plainForce ? "Force pushing to \(dest)" : leaseOn == nil ? "Pushing to \(dest)" : "Pushing to \(dest) with lease", key: "push", cancellable: true) { [weak self] r in
+            let backup = try await r.push(remote: remote, branch: branch, setUpstream: setUpstream, tags: tags, leaseOn: leaseOn, skipHooks: skipHooks,
+                                         plainForce: plainForce, protectedPatterns: patterns)
             await MainActor.run {
-                self?.ops.post(Notice(kind: .success, title: leaseOn == nil ? "Pushed to \(dest)" : "Replaced \(dest) (with lease)",
+                self?.ops.post(Notice(kind: .success, title: plainForce ? "Replaced \(dest) (forced)" : leaseOn == nil ? "Pushed to \(dest)" : "Replaced \(dest) (with lease)",
                                       details: backup.map { "The previous remote tip is kept as \($0) (Time Machine can restore it)." }))
             }
         }
@@ -463,19 +465,32 @@ final class AppModel {
         let name = remote.split(separator: "/").last.map { String($0).replacingOccurrences(of: ".git", with: "") } ?? "repo"
         let dest = parent.appendingPathComponent(name)
         ops.run("clone:\(remote)", "Cloning \(name)", serial: false, cancellable: true, success: "Cloned \(name)") { [weak self] a in
-            var notes: [String] = [], lfsInstalled: Bool?
+            var notes: [String] = [], failed: [String] = [], lfsInstalled: Bool?
             for try await event in Clone.run(remote, into: dest, options: options) {
                 switch event {
                 case .progress(let line):
                     if let p = GitProgress.parse(line) { a.progress = p.fraction; a.detail = p.phase } else { a.detail = String(line.prefix(80)) }
                 case .lfsDetected(let installed): lfsInstalled = installed
                 case .submodule(let r): a.detail = "Submodule \(r.path)"; if let e = r.error { notes.append("Submodule \(r.path) failed: \(e)") }
-                case .finished: a.progress = 1
+                case .finished(let f): a.progress = 1; failed = f
                 }
             }
-            for n in notes { self?.ops.post(Notice(kind: .info, title: n)) }
             await self?.open(dest, show: true)
+            for n in notes { self?.ops.post(Notice(kind: .info, title: n)) }
+            if !failed.isEmpty {
+                let paths = failed, opts = options
+                self?.ops.post(Notice(kind: .info, title: "\(paths.count) submodule\(paths.count == 1 ? "" : "s") failed to initialise",
+                                      actions: [NoticeAction(title: "Retry Failed") { [weak self] in self?.retrySubmodules(paths, in: dest, options: opts) }]))
+            }
             if let lfsInstalled { await self?.offerLFSAfterClone(GitRepository(url: dest), installed: lfsInstalled, mode: options.lfs) }
+        }
+    }
+
+    func retrySubmodules(_ paths: [String], in dest: URL, options: CloneOptions) {
+        ops.run("clone-retry:\(dest.path)", "Retrying submodules", cancellable: true, onFinish: { [weak self] in await self?.refresh() }) { [weak self] _ in
+            let bad = await Clone.retrySubmodules(paths, in: GitRepository(url: dest), options: options).filter { !$0.ok }
+            for r in bad { self?.ops.post(Notice(kind: .info, title: "Submodule \(r.path) failed again", details: r.error)) }
+            if bad.isEmpty { self?.ops.post(Notice(kind: .success, title: "Submodules initialised")) }
         }
     }
 

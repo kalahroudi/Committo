@@ -51,7 +51,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
   - Capped status (5,000 rows, exact totals), capped diffs and blame.
   - Streamed git output, ring-buffer logs.
   - Paged history with a resumable lane layout.
-- **Safety:** every rewrite saves a backup ref. Force pushes are always leased and show what the remote loses. Destructive actions say what is lost.
+- **Safety:** every rewrite saves a backup ref. Force pushes are leased by default and show what the remote loses; plain `--force` is an advanced option refused on protected branches. Destructive actions say what is lost.
 - **Agents and MCP:** Agent Lens, AI commit messages, PR review, MCP server.
 - **No licence server:** Apache 2.0.
 
@@ -61,12 +61,12 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 |---|---|---|---|
 | Open / recent repos | ✅ switcher, popover, ⌘K, pins and groups (rename, ungroup, remove with Undo) | none | done |
 | Multiple windows / tabs | ✅ ⌘N or "Open in New Window"; each window has its own repository, titled by name | Tabs (windows only) | done |
-| Clone | ✅ incl. LFS size prompt (on-demand clones), git-lfs install offer, and picking from your GitHub/GitLab repositories (all pages, search, HTTPS or SSH) | — | — |
+| Clone | ✅ incl. LFS size prompt (on-demand clones), git-lfs install offer, and picking from your GitHub/GitLab repositories (all pages, search, HTTPS or SSH); depth, partial-clone filter, sparse folders, LFS now / on demand / chosen paths, shallow and parallel submodules with Retry failed | — | — |
 | Add existing folder / init | ✅ | — | — |
 | Status, stage, discard | ✅ incl. line/hunk staging; flat list or folder tree (single-child folders joined, stage or unstage a whole folder, remembered) | — | — |
 | Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
 | Signing | ✅ SSH key file, 1Password (op-ssh-sign), GPG; diagnosis, public key upload to GitHub/GitLab (SSH and GPG) | — | — |
-| Fetch / pull / push | ✅ incl. lease, pull strategies, push several branches at once (new and ahead branches ticked, behind and diverged ones listed but never forced) | — | — |
+| Fetch / pull / push | ✅ incl. lease, pull strategies, push several branches at once (new and ahead branches ticked, behind and diverged ones listed but never forced); plain `--force` under Advanced, refused on protected branches | — | — |
 | History graph | ✅ paging and filters, content search (`-S` text / `-G` regex), filters remembered per repo | — | — |
 | Commit details / diff | ✅ unified or side-by-side (changed span highlighted), image diff with side by side / swipe / onion skin, compare two branches (commits each lacks, files, merge from there) | none | — |
 | File history / blame | ✅ blame options: ignore whitespace, follow moved or copied lines, skip `.git-blame-ignore-revs` | — | — |
@@ -80,7 +80,7 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice) | — | — |
 | Remotes | ✅ list with fetch/push URLs; add / rename / remove (names the tracking branches affected) / change fetch or push URL, validated as you type; prune on fetch per remote; fetch one remote | — | — |
 | Submodules | ✅ Branches › Submodules: path, URL (flags a changed URL), recorded vs checked-out commit, modified / untracked / not-initialised badges; init + update recursively (per-submodule progress, failures listed with Retry), sync URLs, open in Committo, reveal in Finder; add a submodule (URL, folder, branch), remove one (names uncommitted or unpushed work first; history stays in .git/modules), toggle to keep submodules in step on pull and switch (`submodule.recurse`) | — | — |
-| Repo maintenance | ✅ gc, repack, prune, fsck from Branches › ⋯ and ⌘K with before/after size and plain-language findings; orphan branch (files kept or removed with a snapshot); sparse checkout for an existing repo | Partial-clone filter on an existing repo | P2 |
+| Repo maintenance | ✅ gc, repack, prune, fsck from Branches › ⋯ and ⌘K with before/after size and plain-language findings; orphan branch (files kept or removed with a snapshot); sparse checkout and partial-clone filter for an existing repo; git notes, `.mailmap` and `.gitattributes`; export ZIP, patch, bundle | — | — |
 | Worktrees | ✅ list, open, agent dispatch; add (new branch, existing branch, commit), lock with reason, move, remove that protects uncommitted changes, prune missing folders | — | — |
 | Git LFS | ✅ Branches › Git LFS: track (lockable) / untrack patterns via `git lfs track/untrack`, set up the filter in a clone, download missing files with per-file progress, locks list with lock / unlock and confirmed force-unlock; git-lfs missing is said plainly with Install (Homebrew) / copy command; after an on-demand clone a notice gives the LFS size and offers the download; Clean up old local files (`git lfs prune`, preview of count and size, verified against the server) | — | — |
 | Pull requests | 🟡 GitHub/GitLab list and review; create from a branch (title and body suggested from its commits, push first when needed, draft); merge with the methods the provider supports; inline review comments on any changed line, approve / request changes (GitHub both, GitLab approve), link an issue (“Closes #n”); issues for GitHub/GitLab (filter by state, label, text; create; comment; Issue to agent on `agent/<n>-<slug>` in its own worktree); Bitbucket Cloud list, read and comment (create, merge, issues and verdicts hidden) | Ready-to-merge card, agent test (M3) | P2 |
