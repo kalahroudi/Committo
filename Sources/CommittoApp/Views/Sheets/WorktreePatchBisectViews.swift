@@ -299,6 +299,7 @@ struct BisectBanner: View {
     let state: BisectState
     @State private var showRun = false
     @AppStorage("bisectCommand") private var command = ""
+    @State private var symptom = ""
 
     var body: some View {
         HStack(spacing: 10) {
@@ -347,6 +348,15 @@ struct BisectBanner: View {
             HStack { Spacer()
                 Button("Run") { showRun = false; model.runBisect(command: command) }.keyboardShortcut(.defaultAction)
                     .disabled(command.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            Divider()
+            Text("Or let the agent be the test").font(.headline)
+            TextField("Problem", text: $symptom, prompt: Text("Login fails with an empty password"), axis: .vertical).lineLimit(2...4).frame(width: 320)
+            Text("\(model.agent?.displayName ?? "An agent") builds and runs each commit with your permissions, in a throwaway checkout.")
+                .font(.caption).foregroundStyle(.secondary).frame(width: 320, alignment: .leading)
+            HStack { Spacer()
+                Button("Run with agent") { showRun = false; model.runBisect(symptom: symptom) }
+                    .disabled(model.agent == nil || state.needsGood || state.needsBad || symptom.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }.padding(14)
     }

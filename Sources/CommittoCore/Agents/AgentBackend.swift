@@ -10,6 +10,8 @@ public struct AgentTask: Sendable {
     public var maxTurns: Int? = nil
     public var model: String? = nil
     public var resumeSession: String? = nil
+    /// Let the agent run shell commands (build and test), used only in throwaway worktrees.
+    public var runCommands: Bool = false
     public init(prompt: String, workingDirectory: URL, readOnly: Bool = true, maxTurns: Int? = nil, model: String? = nil, resumeSession: String? = nil) {
         self.prompt = prompt; self.workingDirectory = workingDirectory; self.readOnly = readOnly; self.maxTurns = maxTurns; self.model = model; self.resumeSession = resumeSession
     }
@@ -56,7 +58,10 @@ public struct ClaudeCodeBackend: AgentBackend {
         var a = ["-p", task.prompt, "--output-format", "stream-json", "--verbose"]
         if task.readOnly {
             a += ["--permission-mode", "plan", "--allowedTools", "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)"]
-        } else { a += ["--permission-mode", "acceptEdits"] }
+        } else {
+            a += ["--permission-mode", "acceptEdits"]
+            if task.runCommands { a += ["--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--disallowedTools", "Bash(git push:*)"] }
+        }
         if let n = task.maxTurns { a += ["--max-turns", "\(n)"] }
         if let m = task.model { a += ["--model", m] }
         if let s = task.resumeSession { a += ["--resume", s] }

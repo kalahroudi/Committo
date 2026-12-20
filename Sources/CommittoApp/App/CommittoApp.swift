@@ -11,6 +11,7 @@ struct CommittoApp: App {
             .commands {
                 CommandGroup(replacing: .newItem) {
                     Button("New Window") { WindowManager.shared.openWindow(nil) }.keyboardShortcut("n", modifiers: .command)
+                    Button("New Tab") { WindowManager.shared.openTab(nil) }.keyboardShortcut("t", modifiers: .command)
                     Button("New Repository…") { WindowManager.shared.activeModel.showNewRepo = true }.keyboardShortcut("n", modifiers: [.command, .shift])
                 }
                 CommandGroup(replacing: .help) {
@@ -53,8 +54,14 @@ final class WindowManager {
         (extra.first { $0.isKey } ?? main)?.model ?? AppModel.shared
     }
 
+    /// Opens a tab in the front window; `url` nil starts on that window's repository.
+    func openTab(_ url: URL?) {
+        let front = (extra.first { $0.isKey } ?? main)?.visibleWindow
+        openWindow(url, tabbedWith: front)
+    }
+
     /// Opens a new window; `url` nil starts on the main window's repository.
-    func openWindow(_ url: URL?) {
+    func openWindow(_ url: URL?, tabbedWith host: NSWindow? = nil) {
         let target = url ?? activeModel.current?.url
         let model = AppModel()
         let controller = MainWindowController(model: model, primary: false)
@@ -65,13 +72,18 @@ final class WindowManager {
         model.openMainWindow = { [weak controller] in controller?.show() }
         model.openNewWindow = { [weak self] in self?.openWindow($0) }
         extra.append(controller)
-        controller.show()
+        controller.show(tabbedWith: host)
         Task {
             await model.refreshRecents()
             if let target { await model.open(target) }
             model.startAutoFetch()
         }
     }
+}
+
+/// Implementing `newWindowForTab` is what puts the "+" button in the tab bar.
+final class TabbingWindow: NSWindow {
+    override func newWindowForTab(_ sender: Any?) { WindowManager.shared.openTab(nil) }
 }
 
 @MainActor
@@ -88,10 +100,19 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         onClose?(); onClose = nil
     }
 
-    func show() {
+    var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
+
+    /// Tab titles follow the repository; the title is hidden in the toolbar.
+    private func trackTitle() {
+        withObservationTracking { window?.title = model.current?.name ?? "Committo" } onChange: { [weak self] in
+            Task { @MainActor in self?.trackTitle() }
+        }
+    }
+
+    func show(tabbedWith tabHost: NSWindow? = nil) {
         if window == nil {
             let host = NSHostingController(rootView: MainWindow().environment(model))
-            let w = NSWindow(contentViewController: host)
+            let w = TabbingWindow(contentViewController: host)
             w.title = "Committo"
             w.titleVisibility = .hidden  // keep the name for the Window menu, not in the toolbar
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -109,7 +130,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                     w.setFrameTopLeftPoint(NSPoint(x: front.minX + 28, y: front.maxY - 28))
                 } else { w.center() }
             }
+            w.tabbingIdentifier = "CommittoMain"
             window = w
+            trackTitle()
+            if let tabHost { tabHost.addTabbedWindow(w, ordered: .above) }
         }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)

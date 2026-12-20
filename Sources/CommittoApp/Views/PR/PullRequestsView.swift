@@ -81,9 +81,6 @@ struct PRDeepDiveView: View {
     @State private var review = ""
     @State private var reviewing = false
     @State private var posted = false
-    @State private var method: MergeMethod = .merge
-    @State private var merging = false
-    @State private var merged = false
 
     var body: some View {
         ScrollView {
@@ -94,18 +91,10 @@ struct PRDeepDiveView: View {
                 }
                 if let u = URL(string: pr.url) { Link(destination: u) { Label("Open on \(provider.kind.displayName)", systemImage: "arrow.up.forward.square") }.font(.callout) }
                 if provider.capabilities.contains(.editPullRequest) && provider.capabilities.contains(.issues) && pr.state == "open" { LinkIssueButton(pr: pr, provider: provider) }
-                if pr.state == "open" && provider.capabilities.contains(.merge) {
-                    HStack {
-                        Picker("Method", selection: $method) { ForEach(MergeMethod.supported(by: provider.kind), id: \.self) { Text($0.label).tag($0) } }.frame(width: 190)
-                        Button(merged ? "Merged ✓" : merging ? "Merging…" : "Merge") { merge() }
-                            .buttonStyle(.borderedProminent).tint(Theme.accent)
-                            .disabled(merging || merged || pr.isDraft || MergeMethod.supported(by: provider.kind).isEmpty)
-                            .help(pr.isDraft ? "Mark the pull request ready for review first" : "Merge on \(provider.kind.displayName)")
-                    }
-                }
                 Button("Compare with an earlier version…", systemImage: "arrow.left.arrow.right") { model.showPullRequestRangeDiff(head: pr.headRef, base: pr.baseRef) }
                     .help("Range-diff: what changed in each commit since you last fetched this branch")
                 if let d = dive {
+                    ReadyToMergeCard(pr: pr, provider: provider, dive: d, review: review)
                     HStack(alignment: .top, spacing: 12) {
                         RiskGauge(risk: d.risk).frame(width: 150)
                         Card { VStack(alignment: .leading, spacing: 6) { Text("Why").font(.subheadline.weight(.semibold))
@@ -150,11 +139,6 @@ struct PRDeepDiveView: View {
         reviewing = true; review = ""; posted = false
         Task { defer { reviewing = false }
             do { review = try await agent.complete(AgentTask(prompt: PRAnalyzer.reviewPrompt(d), workingDirectory: repo.url, maxTurns: 8)).text } catch { review = "Review failed: \(error.localizedDescription)" } }
-    }
-    func merge() {
-        merging = true
-        Task { defer { merging = false }
-            do { try await provider.merge(repo: pr.repo, number: pr.number, method: method.rawValue); merged = true; model.offerCleanupAfterMerge(headRef: pr.headRef) } catch { model.report(error) } }
     }
     func post() { Task { do { try await provider.comment(repo: pr.repo, number: pr.number, body: review + "\n\n---\n_Reviewed with Committo_"); posted = true } catch { model.report(error) } } }
 }

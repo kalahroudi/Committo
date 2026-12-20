@@ -360,6 +360,7 @@ struct CommandPalette: View {
             .init(title: "Clean untracked files…", symbol: "xmark.bin", key: "clean") { m in m.afterPalette { m.showClean = true } },
             .init(title: "Open repository…", symbol: "folder", hint: "⌘O") { $0.pickFolderAndOpen() },
             .init(title: "New window", symbol: "macwindow.badge.plus", hint: "⌘N") { m in m.openNewWindow?(m.current?.url) },
+            .init(title: "New tab", symbol: "plus.rectangle.on.rectangle", hint: "⌘T") { m in WindowManager.shared.openTab(m.current?.url) },
             .init(title: "Keyboard shortcuts", symbol: "keyboard", hint: "⌘/") { m in m.afterPalette { m.showShortcuts = true } },
             .init(title: "Switch repository…", symbol: "shippingbox", hint: "⇧⌘O") { $0.showRepoSwitcher = true },
             .init(title: "Clone repository…", symbol: "square.and.arrow.down") { $0.showClone = true },

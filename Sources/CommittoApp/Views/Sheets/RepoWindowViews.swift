@@ -224,6 +224,7 @@ struct ShortcutGroup: Identifiable {
                 .init(keys: "⇧⌘O", title: "Switch repository"),
                 .init(keys: "⌘O", title: "Open repository…"),
                 .init(keys: "⌘N", title: "New window"),
+                .init(keys: "⌘T", title: "New tab"),
                 .init(keys: "⌃⌘S", title: "Show or hide the sidebar"),
                 .init(keys: "⌘R", title: "Refresh"),
                 .init(keys: "⌥⌘Z", title: "Undo last action"),
