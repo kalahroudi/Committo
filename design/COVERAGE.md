@@ -38,7 +38,7 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 33 | **Managing branches whose PRs are merged** | 10 | §7.12 | Done in Core and app (`BranchCleanup.swift`, `Restack.swift`, Branches → Clean Up, Time Machine → Deleted branches); settings screen for auto-clean modes, weekly sweep counter, remote auto-delete tier and MCP tools not built |
 | 34 | **GitHub Pages so the mockup and screenshots can be shared** | – | README | site built in `docs/`; needs the one-time Pages setting |
 | 35 | **All git operations: cherry-pick, interactive rebase, reset, force push and the rest** | 6, 7 (new) | §4.9, GIT-OPERATIONS.md | Catalog of 69: 28 done in the app, 19 partly, 22 not yet (see `GIT-OPERATIONS.md`) |
-| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 542 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
+| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 571 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
 | 37 | **Apache 2.0 license; no pricing yet** | – | §15 | Done |
 | 25 | main branch, protected; Apache 2.0; README with agent prompt, logo, screenshots | – | – | main protected; README, LICENSE, agent prompt done |
 
