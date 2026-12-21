@@ -12,6 +12,7 @@ struct PopoverView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            UpdateBanner()
             ScrollView {
                 VStack(spacing: 14) {
                     quickActions

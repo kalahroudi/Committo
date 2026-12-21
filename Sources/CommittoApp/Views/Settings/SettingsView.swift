@@ -11,6 +11,7 @@ struct SettingsView: View {
             AgentsTab().tabItem { Label("Agents", systemImage: "sparkles") }
             MCPTab().tabItem { Label("MCP", systemImage: "point.3.connected.trianglepath.dotted") }
             AliasesTab().tabItem { Label("Aliases", systemImage: "terminal") }
+            UpdatesTab().tabItem { Label("Updates", systemImage: "arrow.down.circle") }
             GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
         }.padding(20)
     }
