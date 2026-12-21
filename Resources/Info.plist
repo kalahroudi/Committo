@@ -9,6 +9,14 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
+  <!-- Sparkle (SPEC §12). TODO(release): the feed host and the public EdDSA key are not decided; see docs/RELEASE.md.
+       Scripts/bundle.sh overrides both from COMMITTO_FEED_URL and COMMITTO_SU_PUBLIC_ED_KEY. -->
+  <key>SUFeedURL</key><string>https://updates.example.invalid/committo/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>TODO_REPLACE_WITH_SPARKLE_PUBLIC_ED_KEY</string>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUScheduledCheckInterval</key><integer>86400</integer>
+  <key>SUAllowsAutomaticUpdates</key><true/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>

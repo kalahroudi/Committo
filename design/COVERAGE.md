@@ -8,7 +8,7 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 2 | Menu-bar popover with arrow, recent repos, quick actions | 1 | §3.1 | Done |
 | 3 | **PR and issue counters on most active repos (popover)** | 1 | §3.1 | – (counters not built) |
 | 4 | OAuth and tokens for popular providers, gh auth | 8, 12 | §10 | Done (gh, device flow, tokens; Keychain) |
-| 5 | MCP server for agents; **all features MCP-exposed** | 7 | §11 | Done (M5): 83 registry actions generate every MCP tool (`ActionRegistry`, `Sources/CommittoCore/MCP`); read / write / destructive tiers enforced per call (destructive off by default and needs `confirm: true`); JSON-schema validation; bounded audit log; Settings → MCP; 46 of 76 built catalog rows exposed, the rest listed in `ActionRegistryTests.notExposedYet`. Not yet: per-agent scopes, in-app confirmation prompt, HTTP transport, resources and prompts |
+| 5 | MCP server for agents; **all features MCP-exposed** | 7 | §11 | Done (M5): 85 registry actions generate every MCP tool (`ActionRegistry`, `Sources/CommittoCore/MCP`); read / write / destructive tiers enforced per call (destructive off by default and needs `confirm: true`); JSON-schema validation; bounded audit log; Settings → MCP; 46 of 76 built catalog rows exposed, the rest listed in `ActionRegistryTests.notExposedYet`. Not yet: per-agent scopes, in-app confirmation prompt, HTTP transport, resources and prompts |
 | 6 | Agent lens view (what every agent is doing, per branch) | 6, 9 | §8 | Done (batched scan) |
 | 7 | PR deep dive: security scan, agent review | 4, 11 | §7 | Done (GitHub/GitLab) |
 | 8 | PR hooks into local CI, agent review, **agent test** | 4 | §7.2–7.3 | Done: the ready-to-merge card runs local CI (`act`), agent review and agent test, and can push the tests to the PR |
@@ -19,7 +19,7 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 13 | Icon | – | §2 | Done |
 | 14 | Local CI runners like act; MCP link; LAN server option | 4, 12 | §7.2 | act runner built; LAN server compiles, untested |
 | 15 | Mockup + spec first | all | all | Done |
-| 16 | Self-update | 1, 8 | §12 | – (M6) |
+| 16 | Self-update | 1, 8 | §12 | In progress (M6): Sparkle 2 wired in (launch + 24 h checks, background download, install on quit or from the popover banner, stable/beta channels, Settings → Updates); `update_check` / `update_install` MCP actions; version, channel, downgrade, appcast and safe-to-update logic tested (`UpdateTests`); `bundle.sh` signing/notarization and `make-appcast.sh`, `release.yml` written but never run. Needs the credentials, feed host and a second Mac in `docs/RELEASE.md` |
 | 17 | Built-in diff and merge tool | 2, 3 | §5 | Done (M2): 3-way merge editor, unified and side-by-side diffs, image diff, external tools. Not yet: moved-line detection, syntax colouring, whitespace toggle in diffs |
 | 18 | **AI link in diff and merge** | 2, 3, 9, 10 | §5.4 | Partial: AI suggestion per conflict hunk; explain and ask buttons not built |
 | 19 | Pull PRs and issues, local management | 4, 10 | §7.1 | Done for GitHub/GitLab: PR list/files/review, inline comments, approve/request changes, issues (list/filter, create, comment, Issue to agent, link PR); Bitbucket list/read/comment; local checkout of `refs/pull/*` and offline browsing not built |
@@ -38,7 +38,7 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 33 | **Managing branches whose PRs are merged** | 10 | §7.12 | Done in Core and app (`BranchCleanup.swift`, `Restack.swift`, Branches → Clean Up, Time Machine → Deleted branches); settings screen for auto-clean modes, weekly sweep counter, remote auto-delete tier and MCP tools not built |
 | 34 | **GitHub Pages so the mockup and screenshots can be shared** | – | README | site built in `docs/`; needs the one-time Pages setting |
 | 35 | **All git operations: cherry-pick, interactive rebase, reset, force push and the rest** | 6, 7 (new) | §4.9, GIT-OPERATIONS.md | Catalog of 69: 28 done in the app, 19 partly, 22 not yet (see `GIT-OPERATIONS.md`) |
-| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 530 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
+| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 542 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
 | 37 | **Apache 2.0 license; no pricing yet** | – | §15 | Done |
 | 25 | main branch, protected; Apache 2.0; README with agent prompt, logo, screenshots | – | – | main protected; README, LICENSE, agent prompt done |
 

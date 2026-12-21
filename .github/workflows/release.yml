@@ -1,0 +1,84 @@
+name: Release
+# Runs only when a version tag is pushed (v0.2.0, v0.3.0-beta.1) or by hand. Never on pull requests, so secrets stay out of PR runs.
+# Required secrets and variables: docs/RELEASE.md. Nothing here is published until the owner supplies them and pushes a tag.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version: { description: 'Version (e.g. 0.2.0 or 0.3.0-beta.1)', required: true }
+permissions:
+  contents: write   # attach the archive and appcast to the GitHub release
+jobs:
+  release:
+    runs-on: macos-14
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check configuration
+        env:
+          HAVE_CERT: ${{ secrets.DEVELOPER_ID_CERT_P12_BASE64 != '' }}
+          HAVE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY != '' }}
+          HAVE_FEED: ${{ vars.COMMITTO_FEED_URL != '' }}
+        run: |
+          missing=""
+          [ "$HAVE_CERT" = true ] || missing="$missing DEVELOPER_ID_CERT_P12_BASE64"
+          [ "$HAVE_KEY" = true ] || missing="$missing SPARKLE_ED_PRIVATE_KEY"
+          [ "$HAVE_FEED" = true ] || missing="$missing vars.COMMITTO_FEED_URL"
+          if [ -n "$missing" ]; then echo "::error::Missing:$missing (see docs/RELEASE.md)"; exit 1; fi
+      - name: Normalise version
+        run: |
+          V="${VERSION#v}"; echo "V=$V" >> "$GITHUB_ENV"
+          echo "BUILD=${{ github.run_number }}" >> "$GITHUB_ENV"
+          case "$V" in *-*) echo "CHANNEL=beta" >> "$GITHUB_ENV" ;; *) echo "CHANNEL=stable" >> "$GITHUB_ENV" ;; esac
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Import Developer ID certificate
+        env:
+          CERT: ${{ secrets.DEVELOPER_ID_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/release.keychain-db"; KP=$(uuidgen)
+          security create-keychain -p "$KP" "$KC"; security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" login.keychain-db
+          rm -f "$RUNNER_TEMP/cert.p12"
+      - name: Build, sign and notarize
+        env:
+          CODESIGN_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          COMMITTO_FEED_URL: ${{ vars.COMMITTO_FEED_URL }}
+          COMMITTO_SU_PUBLIC_ED_KEY: ${{ vars.COMMITTO_SU_PUBLIC_ED_KEY }}
+          COMMITTO_VERSION: ${{ env.V }}
+          COMMITTO_BUILD: ${{ env.BUILD }}
+          COMMITTO_ARCHIVE: '1'
+        run: Scripts/bundle.sh
+      - name: Release notes
+        run: |
+          printf '<h2>Committo %s</h2>\n' "$V" > "dist/Committo-$V.html"
+          git log --pretty='<li>%s</li>' "$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || git rev-list --max-parents=0 HEAD)..HEAD" | sed '1s/^/<ul>/;$s/$/<\/ul>/' >> "dist/Committo-$V.html" || true
+      - name: Sign the appcast
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          COMMITTO_DOWNLOAD_PREFIX: ${{ vars.COMMITTO_DOWNLOAD_PREFIX }}
+          COMMITTO_CHANNEL: ${{ env.CHANNEL }}
+        run: Scripts/make-appcast.sh "dist/Committo-$V.zip" "dist/Committo-$V.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: committo-${{ env.V }}
+          path: |
+            dist/updates/appcast.xml
+            dist/updates/Committo-*.zip
+            dist/updates/Committo-*.html
+      # Draft only: the owner reviews, then publishes (and uploads the appcast to the feed host).
+      - name: Draft GitHub release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          FLAGS=(--draft --title "Committo $V" --notes-file "dist/Committo-$V.html")
+          [ "$CHANNEL" = beta ] && FLAGS+=(--prerelease)
+          gh release create "v$V" "${FLAGS[@]}" "dist/updates/Committo-$V.zip" dist/updates/appcast.xml

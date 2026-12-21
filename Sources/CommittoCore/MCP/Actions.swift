@@ -35,7 +35,7 @@ enum Row {
 
 /// Every action an agent can invoke. UI buttons and ⌘K call the same Core functions; the ids here are the MCP tool names.
 public enum Actions {
-    public static var all: [Action] { inspect + working + branches + history + remotes + stashes + extras + tags + providers + security + ci }
+    public static var all: [Action] { inspect + working + branches + history + remotes + stashes + extras + tags + providers + security + ci + update }
 
     // MARK: Read
     static let inspect: [Action] = [

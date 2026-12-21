@@ -17,8 +17,15 @@ var targets: [Target] = [
 #if os(macOS)
 // SwiftUI menu-bar + window app.
 products.append(.executable(name: "CommittoApp", targets: ["CommittoApp"]))
-targets.append(.executableTarget(name: "CommittoApp", dependencies: ["CommittoCore"]))
+// Sparkle 2 self-update (SPEC §12). Linked in the app target only: Core stays Foundation-only and builds on Linux.
+let sparkle: [Package.Dependency] = [.package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0")]
+targets.append(.executableTarget(name: "CommittoApp", dependencies: ["CommittoCore", .product(name: "Sparkle", package: "Sparkle")]))
 targets.append(.testTarget(name: "CommittoAppTests", dependencies: ["CommittoApp"]))
 #endif
 
-let package = Package(name: "Committo", platforms: [.macOS(.v14)], products: products, targets: targets)
+var dependencies: [Package.Dependency] = []
+#if os(macOS)
+dependencies += sparkle
+#endif
+
+let package = Package(name: "Committo", platforms: [.macOS(.v14)], products: products, dependencies: dependencies, targets: targets)

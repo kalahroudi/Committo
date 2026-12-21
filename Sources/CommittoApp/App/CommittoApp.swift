@@ -14,6 +14,9 @@ struct CommittoApp: App {
                     Button("New Tab") { WindowManager.shared.openTab(nil) }.keyboardShortcut("t", modifiers: .command)
                     Button("New Repository…") { WindowManager.shared.activeModel.showNewRepo = true }.keyboardShortcut("n", modifiers: [.command, .shift])
                 }
+                CommandGroup(after: .appInfo) {
+                    Button("Check for Updates…") { UpdateModel.shared.checkNow() }
+                }
                 CommandGroup(replacing: .help) {
                     Button("Keyboard Shortcuts") { WindowManager.shared.activeModel.showShortcuts = true }.keyboardShortcut("/", modifiers: .command)
                 }
@@ -34,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openNewWindow = { WindowManager.shared.openWindow($0) }
         model.closePopover = { [weak self] in self?.statusController?.close() }
         Task { await model.bootstrap() }
+        let updates = UpdateModel.shared
+        updates.activity = { await WindowManager.shared.updateActivity() }
+        UpdateHub.shared.service = AppUpdateService()
+        updates.start()
         if !UserDefaults.standard.bool(forKey: "menuBarOnly") { windowController?.show() }
     }
     func applicationWillTerminate(_ notification: Notification) { statusController?.tearDown(); ProcessSupervisor.shared.terminateAll() }
@@ -48,6 +55,8 @@ final class WindowManager {
     static let shared = WindowManager()
     var main: MainWindowController?
     private var extra: [MainWindowController] = []
+
+    var allModels: [AppModel] { ([main] + extra).compactMap { $0?.model } }
 
     /// The model of the window in front, for menu commands; the main model when no window is key.
     var activeModel: AppModel {
