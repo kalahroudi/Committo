@@ -9,7 +9,22 @@ struct CommittoCLI {
 
         switch args.first {
         case "mcp":
-            await MCPServer().serveStdio()
+            // Destructive calls are refused unless the running Committo app shows a prompt and the person approves it.
+            let server = MCPServer(confirmer: { await MCPConfirmChannel.ask($0) })
+            if args.contains("--http") {
+                var settings = MCPHTTPSettings.load()
+                guard settings.enabled else { print("The HTTP transport is off. Turn it on in Committo → Settings → MCP."); exit(2) }
+                if let p = flag("--port").flatMap(UInt16.init) { settings.port = p }
+                #if canImport(Network)
+                do { try MCPHTTPListener(gateway: MCPHTTPGateway(server: server), port: settings.port).start() }
+                catch { print("error: \(error.localizedDescription)"); exit(3) }
+                FileHandle.standardError.write(Data("committo mcp: http://127.0.0.1:\(settings.port)/mcp (bearer token in Keychain, Settings → MCP)\n".utf8))
+                while true { try await Task.sleep(nanoseconds: 3_600_000_000_000) }
+                #else
+                print("The HTTP transport needs macOS."); exit(2)
+                #endif
+            }
+            await server.serveStdio()
 
         case "scan":
             let path = args.dropFirst().first ?? FileManager.default.currentDirectoryPath
@@ -73,7 +88,7 @@ struct CommittoCLI {
             print("""
             committo — companion CLI for the Committo app
 
-              committo mcp                      Run the MCP server on stdio (add to Claude Code, Cursor, Codex, ...)
+              committo mcp [--http [--port N]]  Run the MCP server on stdio (add to Claude Code, Cursor, Codex, ...), or on localhost HTTP when enabled in Settings
               committo scan [path]              Security-scan uncommitted changes (exit 1 on high/critical)
               committo secrets [path]           Secret-scan every file in the working tree, not history (exit 1 on high/critical)
               committo securitycage [status|install [sha]|update|rollback|scan <path>]
