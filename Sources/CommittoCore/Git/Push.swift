@@ -128,19 +128,32 @@ extension GitRepository {
     /// Pushes `localBranch` (default: current) to `remote/branch` (default: the same name).
     /// - leaseOn: nil for a normal push (git refuses anything that drops remote commits). Otherwise a force-with-lease that
     ///   succeeds only while the remote branch is still exactly at that SHA; "" means the branch must not exist yet.
-    ///   There is deliberately no plain `--force`.
+    /// - plainForce: advanced, off by default: `--force`, with no check that the remote is where you last saw it.
+    ///   Refused when the remote branch matches one of `protectedPatterns` or is the remote's default branch.
     /// - backup: before a lease push, keep the remote tip being replaced as `refs/committo/backup/…` so it can be restored.
     /// - skipHooks: `--no-verify`, so the pre-push hook does not run for this push.
     /// Returns the backup ref, if one was written.
     @discardableResult
     public func push(remote: String = "origin", branch: String? = nil, localBranch: String? = nil, setUpstream: Bool = false,
-                     tags: Bool = false, leaseOn: String? = nil, backup: Bool = true, skipHooks: Bool = false) async throws -> String? {
+                     tags: Bool = false, leaseOn: String? = nil, backup: Bool = true, skipHooks: Bool = false, plainForce: Bool = false,
+                     protectedPatterns: [String] = CleanupPolicy.defaultProtected) async throws -> String? {
         let local = try await resolveLocalBranch(localBranch)
         let target = (branch?.isEmpty == false ? branch : nil) ?? local
         var a = ["push"]
         var backupRef: String?
-        if let leaseOn {
+        var replaced = leaseOn
+        if plainForce {
+            if await isProtectedRemoteBranch(target, remote: remote, patterns: protectedPatterns) {
+                throw ResetFlowError.plainForceRefused("\(target) is protected")
+            }
+            // Best effort: keep what is there now. A branch that doesn't exist yet has nothing to keep.
+            _ = try? await git(["fetch", "--no-tags", remote, "+refs/heads/\(target):refs/remotes/\(remote)/\(target)"])
+            replaced = await revParse("refs/remotes/\(remote)/\(target)")
+            a.append("--force")
+        } else if let leaseOn {
             a.append("--force-with-lease=refs/heads/\(target):\(leaseOn)")
+        }
+        if let leaseOn = replaced {
             if backup, !leaseOn.isEmpty, await revParse(leaseOn) != nil {
                 let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
                 let ref = "\(Self.backupPrefix)\(stamp)-\(remote)-\(target.replacingOccurrences(of: "/", with: "-"))"
@@ -157,6 +170,13 @@ extension GitRepository {
             throw error
         }
         return backupRef
+    }
+
+    /// A branch plain force push refuses: it matches a protected pattern, or the remote's HEAD points at it.
+    public func isProtectedRemoteBranch(_ branch: String, remote: String, patterns: [String]) async -> Bool {
+        if CleanupPolicy(protectedPatterns: patterns).isProtected(branch) { return true }
+        let head = (try? await git(["ls-remote", "--symref", remote, "HEAD"])) ?? ""
+        return head.split(separator: "\n").contains { $0 == "ref: refs/heads/\(branch)\tHEAD" }
     }
 
     /// After a normal push was refused: fetches and says whether the history was rewritten here (offer a lease push)

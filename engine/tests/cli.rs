@@ -172,3 +172,67 @@ fn errors_are_reported_as_events_with_exit_1() {
     assert_eq!(events(&out.stdout)[0]["event"], "error");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+fn run_with_stdin(args: &[&str], input: &str) -> Vec<serde_json::Value> {
+    use std::io::Write;
+    let mut child = Command::new(bin())
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    events(&out.stdout)
+}
+
+#[test]
+fn du_sizes_folders_and_files_without_following_links() {
+    let d = tmp("du");
+    std::fs::create_dir_all(d.join("out/deep/.hidden")).unwrap();
+    std::fs::write(d.join("out/a"), [0u8; 10]).unwrap();
+    std::fs::write(d.join("out/deep/.hidden/b"), [0u8; 5]).unwrap();
+    std::fs::write(d.join("loose"), [0u8; 3]).unwrap();
+    std::os::unix::fs::symlink(d.join("loose"), d.join("out/link")).unwrap();
+
+    let ev = run_with_stdin(&["du", d.to_str().unwrap()], "out/\0loose\0gone\0");
+    let sizes = &ev.last().unwrap()["sizes"];
+    assert_eq!(*sizes, serde_json::json!([[15, 2], [3, 1], [0, 1]]));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn secrets_scans_what_git_sees_and_redacts() {
+    let d = tmp("secrets");
+    git(&d, &["init", "-q"]);
+    std::fs::write(d.join(".gitignore"), "ignored.txt\n").unwrap();
+    std::fs::write(d.join("tracked.txt"), "one\nkey = TOKEN12345678\n").unwrap();
+    git(&d, &["add", "tracked.txt"]);
+    std::fs::write(d.join("new.env"), "nothing").unwrap();
+    std::fs::write(d.join("ignored.txt"), "TOKEN00000000").unwrap();
+    std::fs::write(d.join("blob.bin"), b"TOKEN11111111\0").unwrap();
+
+    let input = r#"{"rules":[{"id":"secret.test","pattern":"TOKEN[0-9]{8}","redact":true}],
+                    "sensitive_files":[".env"]}"#;
+    let ev = run_with_stdin(&["secrets", d.to_str().unwrap()], input);
+    let done = ev.last().unwrap();
+    assert_eq!(done["event"], "done");
+    assert_eq!(done["total"], 2, "{done}");
+    assert_eq!(done["skipped"], 1);
+    assert_eq!(done["findings"][0]["rule"], "file.sensitive");
+    assert_eq!(done["findings"][1]["file"], "tracked.txt");
+    assert_eq!(done["findings"][1]["line"], 2);
+    assert_eq!(done["findings"][1]["snippet"], "TOKEN1…[redacted]");
+
+    let bad = run_with_stdin(
+        &["secrets", d.to_str().unwrap()],
+        r#"{"rules":[{"id":"x","pattern":"("}]}"#,
+    );
+    assert_eq!(bad.last().unwrap()["event"], "error");
+    let _ = std::fs::remove_dir_all(&d);
+}

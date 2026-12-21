@@ -11,6 +11,9 @@ enum RepoToolSheets {
         case .maintenance: MaintenanceSheet()
         case .sparse: SparseSheet()
         case .lfsPrune: LFSPruneSheet()
+        case .note(let c): NoteSheet(commit: c)
+        case .repoFiles: RepoFilesSheet()
+        case .partialClone: PartialCloneSheet()
         }
     }
 }
@@ -268,10 +271,138 @@ struct RepoToolsMenu: View {
             Button("New branch with no history…", systemImage: "plus.square.dashed") { model.repoTool = .orphan }
             Button("Add submodule…", systemImage: "shippingbox") { model.repoTool = .addSubmodule }
             Button("Sparse checkout…", systemImage: "line.3.horizontal.decrease.circle") { model.repoTool = .sparse }
+            Button("Partial clone…", systemImage: "icloud.and.arrow.down") { model.repoTool = .partialClone }
+            Button("Mailmap and attributes…", systemImage: "doc.badge.gearshape") { model.repoTool = .repoFiles }
+            Menu("Export") {
+                Button("ZIP of the current commit…") { model.exportZip("HEAD", label: "head") }
+                Button("Bundle of every branch and tag…") { model.exportBundle() }
+            }
             Divider()
             Button("Repository maintenance…", systemImage: "wrench.and.screwdriver") { model.repoTool = .maintenance }
         } label: { Image(systemName: "ellipsis.circle").frame(width: 22, height: 22).contentShape(Rectangle()) }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("More: orphan branch, submodules, sparse checkout, maintenance")
+        .help("More: orphan branch, submodules, sparse and partial clone, export, maintenance")
+    }
+}
+
+/// The git note on one commit: extra text attached without changing the commit.
+struct NoteSheet: View {
+    @Environment(AppModel.self) var model
+    @Environment(\.dismiss) var dismiss
+    let commit: Commit
+    @State private var text = ""
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Note on \(commit.shortHash)").font(.title3.weight(.semibold))
+            Text(commit.subject).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            TextEditor(text: $text).frame(height: 130).disabled(!loaded)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.3)))
+            Text("Notes don't change the commit. They are shared only when you push them. Save empty to remove the note.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Fetch Notes") { model.syncNotes(push: false); dismiss() }
+                Button("Push Notes") { model.syncNotes(push: true); dismiss() }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                ActionButton(title: "Save", symbol: "checkmark", key: "note", help: "git notes add", prominent: true, enabled: loaded) {
+                    model.saveNote(text, for: commit); dismiss()
+                }
+            }
+        }
+        .padding(20).frame(width: 500)
+        .task { text = await model.current?.note(for: commit.hash) ?? ""; loaded = true }
+    }
+}
+
+/// Edit .mailmap and .gitattributes, and see which attributes apply to a path.
+struct RepoFilesSheet: View {
+    @Environment(AppModel.self) var model
+    @Environment(\.dismiss) var dismiss
+    @State private var file = RepoTextFile.mailmap
+    @State private var text = ""
+    @State private var path = ""
+    @State private var found: [PathAttribute]?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Mailmap and attributes").font(.title3.weight(.semibold))
+            Picker("File", selection: $file) { ForEach(RepoTextFile.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+            Text(file == .mailmap ? "One person per line: Proper Name <proper@email> Old Name <old@email>. History and blame use it."
+                                  : "One pattern per line, e.g. *.png binary or *.sh text eol=lf.")
+                .font(.caption).foregroundStyle(.secondary)
+            TextEditor(text: $text).font(.system(.body, design: .monospaced)).frame(height: 170)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.3)))
+            if file == .attributes {
+                HStack {
+                    TextField("Check a path, e.g. assets/logo.png", text: $path).textFieldStyle(.roundedBorder).onSubmit { check() }
+                    Button("Check") { check() }.disabled(path.isEmpty)
+                }
+                if let found {
+                    Text(found.isEmpty ? "No attributes apply." : found.map { "\($0.name): \($0.value)" }.joined(separator: "\n"))
+                        .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                ActionButton(title: "Save", symbol: "checkmark", key: "repo-file", help: "Write the file in the working copy", prominent: true) {
+                    model.saveRepoFile(file, text); dismiss()
+                }
+            }
+        }
+        .padding(20).frame(width: 520)
+        .task(id: file) { text = model.current?.readRepoFile(file) ?? ""; found = nil }
+    }
+
+    func check() {
+        guard !path.isEmpty, let r = model.current else { return }
+        Task { found = try? await r.attributes(of: path) }
+    }
+}
+
+/// Turn partial clone on or off for a remote of an existing repository.
+struct PartialCloneSheet: View {
+    @Environment(AppModel.self) var model
+    @Environment(\.dismiss) var dismiss
+    @State private var remotes: [String] = []
+    @State private var remote = ""
+    @State private var current: String?
+    @State private var filter = "blob:none"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Partial clone").font(.title3.weight(.semibold))
+            Text("Later fetches leave file contents on the server and git downloads them when needed, so some operations need the network. What is already here stays.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if remotes.isEmpty { Text("This repository has no remotes.").foregroundStyle(.secondary) }
+            else {
+                Picker("Remote", selection: $remote) { ForEach(remotes, id: \.self) { Text($0).tag($0) } }
+                Label(current.map { "On: \($0)" } ?? "Off: fetches download everything", systemImage: current == nil ? "circle" : "checkmark.circle.fill")
+                    .font(.callout)
+                Picker("Leave out", selection: $filter) {
+                    Text("File contents").tag("blob:none"); Text("Files over 1 MB").tag("blob:limit=1m"); Text("Trees and files").tag("tree:0")
+                }
+            }
+            HStack {
+                if current != nil {
+                    ActionButton(title: "Turn Off and Download All", symbol: "arrow.down.circle", key: "partial-clone", help: "git fetch --refetch") {
+                        model.setPartialFilter(nil, remote: remote); dismiss()
+                    }
+                }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                ActionButton(title: "Apply", symbol: "checkmark", key: "partial-clone", help: "git fetch --filter", prominent: true, enabled: !remote.isEmpty) {
+                    model.setPartialFilter(filter, remote: remote); dismiss()
+                }
+            }
+        }
+        .padding(20).frame(width: 480)
+        .task {
+            remotes = (try? await model.current?.remotes()) ?? []
+            remote = remotes.contains("origin") ? "origin" : (remotes.first ?? "")
+        }
+        .task(id: remote) { current = remote.isEmpty ? nil : await model.current?.partialCloneFilter(remote: remote) }
     }
 }

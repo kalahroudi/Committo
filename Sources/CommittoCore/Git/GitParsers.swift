@@ -2,7 +2,7 @@ import Foundation
 
 enum GitParse {
     static let us = "\u{1f}", rs = "\u{1e}"
-    static let logFormat = "%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f%(trailers:key=Co-Authored-By,valueonly,separator=%x2c)%x1e"
+    static let logFormat = "%H%x1f%P%x1f%aN%x1f%aE%x1f%at%x1f%D%x1f%s%x1f%(trailers:key=Co-Authored-By,valueonly,separator=%x2c)%x1e"
 
     static func commits(_ out: String) -> [Commit] { out.components(separatedBy: rs).compactMap { commit(record: $0) } }
 

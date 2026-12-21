@@ -1,6 +1,6 @@
 # Vision coverage
 
-Every request made so far, mapped to where it appears. Legend: **M** = in the mockup, **S** = in the spec, **Code** = what exists today (everything compiles and Core is tested; the app is in daily use), **–** = not covered. Updated after M1.5.
+Every request made so far, mapped to where it appears. Legend: **M** = in the mockup, **S** = in the spec, **Code** = what exists today (everything compiles and Core is tested; the app is in daily use), **–** = not covered. Updated after M5.
 
 | # | Request | Mock | Spec | Code today |
 |---|---|---|---|---|
@@ -8,10 +8,10 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 2 | Menu-bar popover with arrow, recent repos, quick actions | 1 | §3.1 | Done |
 | 3 | **PR and issue counters on most active repos (popover)** | 1 | §3.1 | – (counters not built) |
 | 4 | OAuth and tokens for popular providers, gh auth | 8, 12 | §10 | Done (gh, device flow, tokens; Keychain) |
-| 5 | MCP server for agents; **all features MCP-exposed** | 7 | §11 | Done (M5): 83 registry actions generate every MCP tool (`ActionRegistry`, `Sources/CommittoCore/MCP`); read / write / destructive tiers enforced per call (destructive off by default and needs `confirm: true`); JSON-schema validation; bounded audit log; Settings → MCP; 46 of 75 built catalog rows exposed, the rest listed in `ActionRegistryTests.notExposedYet`. Not yet: per-agent scopes, in-app confirmation prompt, HTTP transport, resources and prompts |
+| 5 | MCP server for agents; **all features MCP-exposed** | 7 | §11 | Done (M5): 83 registry actions generate every MCP tool (`ActionRegistry`, `Sources/CommittoCore/MCP`); read / write / destructive tiers enforced per call (destructive off by default and needs `confirm: true`); JSON-schema validation; bounded audit log; Settings → MCP; 46 of 76 built catalog rows exposed, the rest listed in `ActionRegistryTests.notExposedYet`. Not yet: per-agent scopes, in-app confirmation prompt, HTTP transport, resources and prompts |
 | 6 | Agent lens view (what every agent is doing, per branch) | 6, 9 | §8 | Done (batched scan) |
 | 7 | PR deep dive: security scan, agent review | 4, 11 | §7 | Done (GitHub/GitLab) |
-| 8 | PR hooks into local CI, agent review, **agent test** | 4 | §7.2–7.3 | Partial: local CI and agent review; agent test not built |
+| 8 | PR hooks into local CI, agent review, **agent test** | 4 | §7.2–7.3 | Done: the ready-to-merge card runs local CI (`act`), agent review and agent test, and can push the tests to the PR |
 | 9 | Claude headless CLI; other agents via MCP bridge and API (Command Code, dsh…) | 6, 12 | §8.2 | Done |
 | 10 | Full-featured git client and advanced workflows | 2, 3, 9, 10 | §4, §13 | Most of it: see `TOWER-PARITY.md` and the App column in `GIT-OPERATIONS.md` |
 | 11 | Visualization | 9, 11 | §4.4, §4.8 | Done (graph, heatmap, charts) |
@@ -20,17 +20,17 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 14 | Local CI runners like act; MCP link; LAN server option | 4, 12 | §7.2 | act runner built; LAN server compiles, untested |
 | 15 | Mockup + spec first | all | all | Done |
 | 16 | Self-update | 1, 8 | §12 | – (M6) |
-| 17 | Built-in diff and merge tool | 2, 3 | §5 | In progress (M2); conflicts today: mine/theirs, mark resolved, external tool |
-| 18 | **AI link in diff and merge** | 2, 3, 9, 10 | §5.4 | – (lands with M2) |
+| 17 | Built-in diff and merge tool | 2, 3 | §5 | Done (M2): 3-way merge editor, unified and side-by-side diffs, image diff, external tools. Not yet: moved-line detection, syntax colouring, whitespace toggle in diffs |
+| 18 | **AI link in diff and merge** | 2, 3, 9, 10 | §5.4 | Partial: AI suggestion per conflict hunk; explain and ask buttons not built |
 | 19 | Pull PRs and issues, local management | 4, 10 | §7.1 | Done for GitHub/GitLab: PR list/files/review, inline comments, approve/request changes, issues (list/filter, create, comment, Issue to agent, link PR); Bitbucket list/read/comment; local checkout of `refs/pull/*` and offline browsing not built |
 | 20 | New repo: main branch, rulesets/protection | 5 | §6.2–6.3 | Done (M4): New Repository wizard (menu ⇧⌘N, ⌘K, welcome tile, popover); Solo/Team/Strict presets; per-provider capability model and "what will exist" preview; GitHub rulesets, GitLab protected branches and project settings, Bitbucket branch restrictions; per-rule results. `RepoWizardTests` |
 | 21 | Auto license, .gitignore, README and other setup | 5 | §6.4 | Done (M4): README by stack, SPDX license picker (auto-picked; short licences full text, long ones notice plus link), .gitignore from stack and engine scan, CONTRIBUTING, SECURITY, CODEOWNERS, editorconfig, PR template, Dependabot, starter CI (names fill required checks), LFS rules. Not yet: AI-drafted README, Renovate, local `act` run of the generated CI (§6.6) |
 | 22 | Create local repo, import, clone | 1, 5 | §6.1 | Done (init, Add Project, clone, fork) |
 | 23 | Signing and the usual git flows | 2, 8, 9, 10 | §4, §9 | Partial: SSH signing done; GPG/1Password not built; flows done |
 | 24 | Canvas view of the mock | – | – | done |
-| 26 | **Merge options visualize how commits land on main; educational for students** | 14 | §7.6, §3.4 | – (merge preview not built; after M2) |
+| 26 | **Merge options visualize how commits land on main; educational for students** | 14 | §7.6, §3.4 | Done for local merges (Merge sheet: before/after graph per mode); the graph for provider merges is not built |
 | 27 | **Tags, tag management, releases** | 15 | §7.8 | Partial: tags create/push/delete; releases not built |
-| 28 | **Light, fast, effective, a delight** | 14 (keyboard, instant preview) | §16 | Partly measured: engine scan budget met; history paged; app budgets not yet benchmarked |
+| 28 | **Light, fast, effective, a delight** | 14 (keyboard, instant preview) | §16 | Core budgets met and measured (`Scripts/bench.sh`, see QUALITY.md); UI budgets (popover, launch, scrolling, idle memory) not measured |
 | 29 | **Better logo than a generic "C"** | 18 | §2 | Done |
 | 30 | **CI status highlighted: running, local, remote, self-hosted** | 1, 15 | §7.9 | Partial: act + LAN runner; hosted-provider CI status not built |
 | 31 | **SecurityCage integration: setup, install, auto-appearing scan, pinned latest, updates** | 4, 5, 13, 16 | §7.10 | Engine done and tested live; UI mock only |
@@ -38,7 +38,7 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 33 | **Managing branches whose PRs are merged** | 10 | §7.12 | Done in Core and app (`BranchCleanup.swift`, `Restack.swift`, Branches → Clean Up, Time Machine → Deleted branches); settings screen for auto-clean modes, weekly sweep counter, remote auto-delete tier and MCP tools not built |
 | 34 | **GitHub Pages so the mockup and screenshots can be shared** | – | README | site built in `docs/`; needs the one-time Pages setting |
 | 35 | **All git operations: cherry-pick, interactive rebase, reset, force push and the rest** | 6, 7 (new) | §4.9, GIT-OPERATIONS.md | Catalog of 69: 28 done in the app, 19 partly, 22 not yet (see `GIT-OPERATIONS.md`) |
-| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 509 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
+| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 530 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
 | 37 | **Apache 2.0 license; no pricing yet** | – | §15 | Done |
 | 25 | main branch, protected; Apache 2.0; README with agent prompt, logo, screenshots | – | – | main protected; README, LICENSE, agent prompt done |
 

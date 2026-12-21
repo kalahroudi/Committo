@@ -8,15 +8,18 @@ struct SecurityView: View {
     @State private var scanned = false
 
     @State private var selected: Finding.ID?
+    @State private var note: String?
+    @State private var job: Task<Void, Never>?
     var shown: Finding? { findings.first { $0.id == selected } }
 
     var body: some View {
         ListDetailSplit(key: "security", listMin: 320, listIdeal: 400, listMax: 580) {
             VStack(spacing: 0) {
-                ColumnHeader(title: "Security", subtitle: scanned ? "\(findings.count) finding\(findings.count == 1 ? "" : "s") in uncommitted changes" : "Scanning…", symbol: Pane.security.symbol) {
+                ColumnHeader(title: "Security", subtitle: scanning || !scanned ? "Scanning…" : note ?? "\(findings.count) finding\(findings.count == 1 ? "" : "s") in uncommitted changes", symbol: Pane.security.symbol) {
                     if scanning { ProgressView().controlSize(.small) }
                     IconButton(symbol: "eraser", help: "Remove a file or secret from all history…") { model.scrubRequest = ScrubRequest() }
-                    IconButton(symbol: "arrow.clockwise", help: "Scan again") { Task { await scan() } }.disabled(scanning)
+                    IconButton(symbol: "doc.text.magnifyingglass", help: "Scan all files for secrets (not history)") { model.secretScanRequested = true }.disabled(scanning)
+                    IconButton(symbol: "arrow.clockwise", help: "Scan uncommitted changes again") { start(all: false) }.disabled(scanning)
                 }
                 if !findings.isEmpty {
                     HStack(spacing: 6) {
@@ -40,7 +43,7 @@ struct SecurityView: View {
                 .listStyle(.inset).scrollContentBackground(.hidden)
                 .overlay {
                     if scanned && findings.isEmpty {
-                        EmptyState(symbol: "checkmark.seal", title: "No findings", message: "Secrets, risky patterns and CI red flags in your uncommitted changes show up here. Runs fully offline.")
+                        EmptyState(symbol: "checkmark.seal", title: "No findings", message: note == nil ? "Secrets, risky patterns and CI red flags in your uncommitted changes show up here. Runs fully offline." : note?.hasPrefix("Scan failed") == true ? note! : "No secrets in the files of the working tree. History was not read.")
                     }
                 }
             }
@@ -75,12 +78,40 @@ struct SecurityView: View {
                 EmptyState(symbol: "lock.shield", title: findings.isEmpty ? "Nothing to review" : "Select a finding", message: "Its location, the matching code and how to fix it show here.")
             }
         }
-        .task { await scan() }
+        .onAppear { start(all: model.secretScanRequested) }
+        .onChange(of: model.secretScanRequested) { _, wanted in if wanted { start(all: true) } }
+        .onDisappear { job?.cancel() }
+    }
+
+    /// One scan at a time: a new one cancels the last.
+    func start(all: Bool) {
+        model.secretScanRequested = false
+        job?.cancel()
+        job = Task { if all { await scanAll() } else { await scan() } }
     }
 
     func scan() async {
         guard let r = model.current else { return }
-        scanning = true; defer { scanning = false; scanned = true }
-        findings = (try? await SecurityScanner().scanWorkingTree(r)) ?? []
+        scanning = true; note = nil
+        let found = (try? await SecurityScanner().scanWorkingTree(r)) ?? []
+        guard !Task.isCancelled else { return }
+        findings = found
+        scanning = false; scanned = true
+    }
+
+    func scanAll() async {
+        guard let r = model.current else { return }
+        scanning = true; findings = []; note = nil
+        do {
+            let result = try await SecurityScanner().scanTree(r)
+            guard !Task.isCancelled else { return }
+            findings = result.findings
+            let shown = result.total > result.findings.count ? "first \(result.findings.count) of \(result.total)" : "\(result.total)"
+            note = "\(shown) secret finding\(result.total == 1 ? "" : "s") in \(result.files) files" + (result.skipped > 0 ? ", \(result.skipped) skipped" : "")
+        } catch {
+            guard !Task.isCancelled else { return }
+            note = "Scan failed: \(error.localizedDescription)"
+        }
+        scanning = false; scanned = true
     }
 }

@@ -2,13 +2,15 @@ import SwiftUI
 import AppKit
 import CommittoCore
 
-/// The sheets of the repository tools: add / remove submodule, orphan branch, maintenance, sparse checkout, LFS clean-up.
+/// The sheets of the repository tools: add / remove submodule, orphan branch, maintenance, sparse checkout, LFS clean-up,
+/// commit notes, mailmap / attributes and the partial-clone filter.
 enum RepoToolSheet: Identifiable {
-    case addSubmodule, removeSubmodule(Submodule), orphan, maintenance, sparse, lfsPrune
+    case addSubmodule, removeSubmodule(Submodule), orphan, maintenance, sparse, lfsPrune, note(Commit), repoFiles, partialClone
     var id: String {
         switch self {
         case .addSubmodule: "add-submodule"; case .removeSubmodule(let s): "remove-\(s.path)"; case .orphan: "orphan"
         case .maintenance: "maintenance"; case .sparse: "sparse"; case .lfsPrune: "lfs-prune"
+        case .note(let c): "note-\(c.hash)"; case .repoFiles: "repo-files"; case .partialClone: "partial-clone"
         }
     }
 }
@@ -72,6 +74,67 @@ extension AppModel {
     }
     func disableSparse() {
         perform("Bringing every file back", key: "sparse", success: "Every file is back in the working folder") { try await $0.disableSparse() }
+    }
+
+    // MARK: Notes, mailmap, attributes
+
+    func saveNote(_ text: String, for c: Commit) {
+        perform("Saving note", key: "note", success: text.isEmpty ? "Note removed from \(c.shortHash)" : "Note saved on \(c.shortHash)") {
+            try await $0.setNote(text, for: c.hash)
+        }
+    }
+
+    func syncNotes(push: Bool) {
+        perform(push ? "Pushing notes" : "Fetching notes", key: "notes-sync", success: push ? "Notes pushed" : "Notes fetched", cancellable: true) { r in
+            let remote = try await r.pushTarget().remote
+            if push { try await r.pushNotes(remote: remote) } else { try await r.fetchNotes(remote: remote) }
+        }
+    }
+
+    func saveRepoFile(_ file: RepoTextFile, _ text: String) {
+        perform("Saving \(file.rawValue)", key: "repo-file", success: "\(file.rawValue) saved; commit it in Changes to share it") {
+            try await $0.writeRepoFile(file, text)
+        }
+    }
+
+    // MARK: Partial clone
+
+    func setPartialFilter(_ filter: String?, remote: String) {
+        perform(filter == nil ? "Downloading everything from \(remote)" : "Setting partial-clone filter", key: "partial-clone",
+                success: filter == nil ? "Every object from \(remote) is here" : "Later fetches from \(remote) use \(filter ?? "")", cancellable: true) {
+            try await $0.setPartialCloneFilter(filter, remote: remote)
+        }
+    }
+
+    // MARK: Export
+
+    func exportZip(_ ref: String, label: String) {
+        guard let r = current, let file = chooseExportFile("\(r.name)-\(label).zip") else { return }
+        perform("Exporting ZIP", key: "export", onSuccess: { [weak self] in self?.postExported(file) }) {
+            try await $0.exportZip(ref, to: file, prefix: "\(r.name)-\(label)")
+        }
+    }
+
+    func exportBundle(branch: String? = nil) {
+        guard let r = current else { return }
+        let label = branch?.replacingOccurrences(of: "/", with: "-") ?? "all"
+        guard let file = chooseExportFile("\(r.name)-\(label).bundle") else { return }
+        perform("Saving bundle", key: "export", cancellable: true, onSuccess: { [weak self] in self?.postExported(file) }) {
+            try await $0.exportBundle(to: file, branch: branch)
+        }
+    }
+
+    private func chooseExportFile(_ name: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.title = "Export"
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func postExported(_ file: URL) {
+        ops.post(Notice(kind: .success, title: "Exported \(file.lastPathComponent)",
+                        actions: [NoticeAction(title: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }]))
     }
 
     // MARK: LFS clean-up

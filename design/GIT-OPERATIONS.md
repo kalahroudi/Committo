@@ -2,14 +2,14 @@
 
 Every git operation Committo will support, where it lives, how risky it is, how to undo it, and its MCP tool. Tiers: **R** read, **W** write, **D** destructive (agents blocked by default, always confirmed). *Mock* = shown in the clickable mockup. *Engine* = a working wrapper exists in `CommittoCore` today (Linux-tested), where "partial" means a basic form only.
 
-**76 operations.** In the app: 68 done, 6 partly, 2 not yet. Engine (`CommittoCore`): 71 done, 4 basic, 1 not started. Mock: 35 shown, 8 partly, 33 not yet. *App* = reachable from a screen or ⌘K today.
+**76 operations.** In the app: 75 done, 1 partly, 0 not yet. Engine (`CommittoCore`): 76 done, 0 basic, 0 not started. Mock: 35 shown, 8 partly, 33 not yet. *App* = reachable from a screen or ⌘K today.
 
 | Area | Operation | Where | Tier | Undo | MCP tool | Mock | Engine | App |
 |---|---|---|---|---|---|---|---|---|
 | Repository | Init, with main branch | New repo | W | delete folder | `repo_create` | yes | yes | yes |
-| Repository | Clone: URL or provider picker, shallow, partial, sparse | Clone sheet | W | delete folder | `repo_clone` | partial | partial | partial |
-| Repository | Clone with LFS: detect, install git-lfs, download now, on demand or chosen paths, size shown first | Clone sheet | W | delete folder | `repo_clone` (lfs) | no | partial | partial |
-| Repository | Clone with submodules: init and update recursively, parallel, shallow, HTTPS rewrite, retry failed | Clone sheet | W | delete folder | `repo_clone` (submodules) | no | yes | partial |
+| Repository | Clone: URL or provider picker, shallow, partial, sparse | Clone sheet | W | delete folder | `repo_clone` | partial | yes | yes |
+| Repository | Clone with LFS: detect, install git-lfs, download now, on demand or chosen paths, size shown first | Clone sheet | W | delete folder | `repo_clone` (lfs) | no | yes | yes |
+| Repository | Clone with submodules: init and update recursively, parallel, shallow, HTTPS rewrite, retry failed | Clone sheet | W | delete folder | `repo_clone` (submodules) | no | yes | yes |
 | Repository | Import existing | New repo | W | none needed | `repo_import` | yes | yes | yes |
 | Repository | Fork on the provider, clone it, add `upstream` | Clone sheet / PR screen | W | delete fork on provider | `repo_fork` | no | yes | yes |
 | Repository | Sync fork with upstream (fast-forward, or rebase/merge with preview) | Branches | W / D | Undo | `fork_sync` | no | yes | yes |
@@ -54,7 +54,7 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Remotes | Push, set upstream, push tags | Toolbar | W | n/a | `push` | yes | yes | yes |
 | Remotes | Push rejected: pull with rebase, or merge | Banner | W | Undo | `push_recover` | yes | yes | yes |
 | Remotes | Force push with lease (and force-if-includes) | Reset & force push | D | remote old SHA logged 30 days | `push_force_lease` | yes | yes | yes |
-| Remotes | Plain force push (advanced, blocked on protected) | Reset & force push | D | remote old SHA logged 30 days | `push_force` | yes | yes | no |
+| Remotes | Plain force push (advanced, blocked on protected) | Reset & force push | D | remote old SHA logged 30 days | `push_force` | yes | yes | yes |
 | Inspect | History graph, filter, search; filters remembered per repository | History | R | n/a | `log` | yes | yes | yes |
 | Inspect | Search content (pickaxe -S, -G, grep) | History | R | n/a | `log_search` | no | yes | yes |
 | Inspect | Blame and file history | History menu | R | n/a | `blame / file_history` | partial | yes | yes |
@@ -73,15 +73,15 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Extras | Worktrees: add, remove, lock, prune | Branches → Worktrees | W | re-add | `worktree_*` | yes | yes | yes |
 | Extras | LFS: track, pull, lock | Branches → Git LFS | W | untrack | `lfs_*` | partial | yes | yes |
 | Extras | LFS in an existing repo: fetch missing files, prune old ones, list locks | Branches → Git LFS | W | refetch | `lfs_fetch` / `lfs_prune` | no | yes | yes |
-| Extras | Sparse checkout, partial clone | Clone sheet, Branches → ⋯ menu (sparse set on an existing repo) | W | reset sparse set | `sparse_*` | no | partial | partial |
+| Extras | Sparse checkout, partial clone | Clone sheet, Branches → ⋯ menu | W | reset sparse set | `sparse_*` | no | yes | yes |
 | Extras | Hooks: view, turn off and on, skip once for a commit or push | Identity & Hooks sheet, Commit options, Push sheet | W | turn back on | `hooks_*` | no | yes | yes |
 | Extras | Identity profiles per repository: name, email, signing; suggested by remote or folder | Settings → Identities, Identity & Hooks sheet | W | use global identity | `config_*` | partial | yes | yes |
 | Extras | Config: aliases | Settings → Aliases | W | remove or edit it | `config_*` | no | yes | yes |
 | Extras | Signing: SSH, GPG, 1Password | Settings → Signing | W | turn off | `signing_*` | yes | yes | yes |
 | Extras | Maintenance: gc, repack, prune, fsck | Branches → ⋯ menu, ⌘K | W / D (gc, prune) | n/a | `maintenance` | no | yes | yes |
 | Extras | git-flow: set up, start and finish feature / release / hotfix, undo a finish | Branches → git-flow menu, ⌘K | W | undo in the notice | `flow_*` | partial | yes | yes |
-| Extras | Export: ZIP, patch, bundle | History menu | R | n/a | `export` | no | partial | partial |
-| Extras | Notes (git notes), mailmap, attributes | Advanced | W | revert | `notes_* / config_set` | no | no | no |
+| Extras | Export: ZIP, patch, bundle | History menu, Branches → ⋯ menu, ⌘K | R | n/a | `export` | no | yes | yes |
+| Extras | Notes (git notes), mailmap, attributes | History menu (Note…), Branches → ⋯ menu, ⌘K | W | revert | `notes_* / config_set` | no | yes | yes |
 
 ## Safety model for risky operations
 

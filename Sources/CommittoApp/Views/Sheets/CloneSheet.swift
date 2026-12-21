@@ -10,6 +10,12 @@ struct CloneSheet: View {
     @State private var url = ""
     @State private var branch = ""
     @State private var shallow = false
+    @State private var depth = 1
+    @State private var filter = ""
+    @State private var sparse = ""
+    @State private var lfsPaths = ""
+    @State private var shallowSubmodules = false
+    @State private var jobs = 4
     @State private var submodules = true
     @State private var sshToHTTPS = false
     @State private var lfs = 0
@@ -47,10 +53,24 @@ struct CloneSheet: View {
             DisclosureGroup("Options") {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Branch (default branch if empty)", text: $branch).textFieldStyle(.roundedBorder)
-                    Toggle("Shallow clone (latest commit only; much faster for big histories)", isOn: $shallow)
+                    HStack {
+                        Toggle("Shallow clone (much faster for big histories)", isOn: $shallow)
+                        Spacer()
+                        if shallow { Stepper("\(depth) commit\(depth == 1 ? "" : "s")", value: $depth, in: 1...10_000) }
+                    }
+                    Picker("Partial clone", selection: $filter) {
+                        Text("Everything").tag(""); Text("File contents on demand").tag("blob:none"); Text("Trees and files on demand").tag("tree:0")
+                    }
+                    TextField("Only these folders (comma separated; empty = all)", text: $sparse).textFieldStyle(.roundedBorder)
                     Toggle("Initialise submodules", isOn: $submodules)
                     Toggle("Use HTTPS for SSH submodule URLs", isOn: $sshToHTTPS).disabled(!submodules)
-                    Picker("Git LFS files", selection: $lfs) { Text("Download now").tag(0); Text("On demand").tag(1) }.pickerStyle(.segmented)
+                    HStack {
+                        Toggle("Shallow submodules", isOn: $shallowSubmodules)
+                        Spacer()
+                        Stepper("\(jobs) in parallel", value: $jobs, in: 1...16)
+                    }.disabled(!submodules)
+                    Picker("Git LFS files", selection: $lfs) { Text("Download now").tag(0); Text("On demand").tag(1); Text("Chosen paths").tag(2) }.pickerStyle(.segmented)
+                    if lfs == 2 { TextField("LFS paths to download, e.g. assets/**, *.psd", text: $lfsPaths).textFieldStyle(.roundedBorder) }
                 }.padding(.top, 6)
             }
             HStack {
@@ -124,9 +144,13 @@ struct CloneSheet: View {
         try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         var o = CloneOptions()
         o.branch = branch.isEmpty ? nil : branch
-        o.depth = shallow ? 1 : nil
+        o.depth = shallow ? depth : nil
+        o.filter = filter.isEmpty ? nil : filter
+        func list(_ s: String) -> [String] { s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+        o.sparsePaths = list(sparse)
+        o.shallowSubmodules = shallowSubmodules; o.jobs = jobs
         o.submodules = submodules; o.sshToHTTPS = sshToHTTPS
-        o.lfs = lfs == 0 ? .now : .onDemand
+        o.lfs = lfs == 0 ? .now : lfs == 1 ? .onDemand : .paths(list(lfsPaths))
         model.clone(url.trimmingCharacters(in: .whitespacesAndNewlines), to: parent, options: o)
         dismiss()
     }

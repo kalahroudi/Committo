@@ -167,29 +167,40 @@ extension GitRepository {
     // MARK: Clean
 
     /// `git clean -n` with `options`: what a clean would remove, with sizes. Nested repositories are never listed.
-    public func cleanPreview(_ options: CleanOptions = CleanOptions()) async throws -> [CleanCandidate] {
+    public func cleanPreview(_ options: CleanOptions = CleanOptions(), engine: String? = Engine.locate()) async throws -> [CleanCandidate] {
         let out = try await git(["clean", "-n"] + options.flags)
         var ignored = Set<String>()
         if !options.onlyIgnored && options.ignored {
             let x = try await git(["clean", "-n", "-X"] + (options.directories ? ["-d"] : []))
             ignored = Set(x.split(separator: "\n").compactMap { Self.cleanLinePath(String($0)) })
         }
+        let paths = out.split(separator: "\n").compactMap { Self.cleanLinePath(String($0)) }
+        let sizes = try await diskUsage(paths, engine: engine)
+        return zip(paths, sizes).map { p, s in
+            CleanCandidate(path: p, isDirectory: p.hasSuffix("/"), size: s.bytes, isIgnored: options.onlyIgnored || ignored.contains(p), fileCount: s.files)
+        }
+    }
+
+    /// Sizes from `committo-engine du` when there are folders to walk and it is available, else walked here.
+    func diskUsage(_ paths: [String], engine: String?) async throws -> [(bytes: Int64, files: Int)] {
+        if let engine, paths.contains(where: { $0.hasSuffix("/") }) {
+            do { return try await Engine.diskUsage(url, paths: paths, exe: engine) }
+            catch is CancellationError { throw CancellationError() }
+            catch {} // an older or broken engine: walk here instead
+        }
         let fm = FileManager.default
-        return out.split(separator: "\n").compactMap { Self.cleanLinePath(String($0)) }.map { p in
-            let isDir = p.hasSuffix("/")
-            var size: Int64 = 0, count = 0
+        return try paths.map { p in
+            try Task.checkCancellation()
             let full = url.appendingPathComponent(p)
-            if isDir {
-                if let e = fm.enumerator(at: full, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) {
-                    for case let f as URL in e {
-                        let v = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-                        if v?.isRegularFile == true { size += Int64(v?.fileSize ?? 0); count += 1 }
-                    }
+            guard p.hasSuffix("/") else { return ((try? fm.attributesOfItem(atPath: full.path)[.size] as? NSNumber)?.int64Value ?? 0, 1) }
+            var size: Int64 = 0, count = 0
+            if let e = fm.enumerator(at: full, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) {
+                for case let f as URL in e {
+                    let v = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                    if v?.isRegularFile == true { size += Int64(v?.fileSize ?? 0); count += 1 }
                 }
-            } else {
-                size = (try? fm.attributesOfItem(atPath: full.path)[.size] as? NSNumber)?.int64Value ?? 0; count = 1
             }
-            return CleanCandidate(path: p, isDirectory: isDir, size: size, isIgnored: options.onlyIgnored || ignored.contains(p), fileCount: count)
+            return (size, count)
         }
     }
 

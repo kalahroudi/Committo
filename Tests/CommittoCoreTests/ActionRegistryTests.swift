@@ -10,6 +10,7 @@ final class ActionRegistryTests: XCTestCase {
     /// Catalog rows that are built in the engine but have no registry action yet. Every entry is a deliberate, visible gap:
     /// the test fails if an entry becomes covered (remove it) or names a row that is not in the catalog.
     static let notExposedYet: Set<String> = [
+        "Notes (git notes), mailmap, attributes",
         "Clone: URL or provider picker, shallow, partial, sparse",
         "Clone with LFS: detect, install git-lfs, download now, on demand or chosen paths, size shown first",
         "Clone with submodules: init and update recursively, parallel, shallow, HTTPS rewrite, retry failed",

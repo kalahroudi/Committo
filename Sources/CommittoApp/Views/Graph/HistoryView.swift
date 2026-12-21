@@ -227,6 +227,14 @@ struct HistoryView: View {
         Divider()
         Button("New branch here…", systemImage: "arrow.triangle.branch") { namePrompt = .branch(c) }
         Button("Tag here…", systemImage: "tag") { namePrompt = .tag(c) }
+        Button("Note…", systemImage: "note.text") { model.repoTool = .note(c) }
+        Menu("Export", systemImage: "square.and.arrow.up") {
+            Button("ZIP of the files at this commit…") { model.exportZip(c.hash, label: c.shortHash) }
+            ForEach(branchTips(c).filter { b in model.branches.contains { $0.name == b && !$0.isRemote } }, id: \.self) { b in
+                Button("Bundle of \(b)…") { model.exportBundle(branch: b) }
+            }
+            Button("Bundle of every branch and tag…") { model.exportBundle() }
+        }
         Divider()
         let tips = branchTips(c)
         ForEach(tips, id: \.self) { b in

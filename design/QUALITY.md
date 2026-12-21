@@ -4,7 +4,7 @@
 
 ## Where we are today
 
-- 509 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. One network test is opt-in.
+- 530 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. One network test is opt-in.
 - `committo-engine` (Rust) has `cargo test`, clippy and fmt in CI.
 - The app is built, bundled and used daily. UI behaviour is checked by hand; there are no automated UI tests yet.
 - Every git operation's status (App / Engine / Mock) is in `GIT-OPERATIONS.md`. `CatalogTests` adds a real-git test per catalog row that had none.
@@ -66,6 +66,28 @@ Traceability: every row of `GIT-OPERATIONS.md` carries a test id, and a test fai
 **Memory pressure.** On a system memory-pressure signal the app drops graph, diff and provider caches and keeps working. A test simulates the signal.
 
 **Failure injection.** Git killed mid-operation, disk full, permission denied, repo corruption (`fsck`), network drop, a worktree deleted underneath us. Operations either finish atomically or leave a recoverable snapshot, and the UI never blocks forever (every call has a timeout).
+
+## Benchmarks (SPEC §16)
+
+`Scripts/bench.sh` builds a repository with `git fast-import` (100,000 commits with merges, 10,000 tracked files, 200 changes) and times the Core calls the app makes; sizes can be changed with `BENCH_*` variables. It is opt-in: not part of `swift test` and not in CI (it writes about 200,000 files, and shared runners are too noisy for a 15% gate without stored baselines).
+
+Measured on an M4 Max, macOS 27, release build, medians of 5 warm runs, two runs on a busy machine (load average 7 to 19), so ranges are given.
+
+| Measure | Result | Budget |
+|---|---|---|
+| Status refresh (10,000 tracked, 200 changes) | 26–27 ms | <100 ms |
+| Log, first page (400 commits) | 12–13 ms | <150 ms repo switch |
+| Log, page at commit 99,000 | 29–32 ms | none |
+| Graph layout, one page | 0.06 ms | <16 ms |
+| Graph layout, all 100,000 commits | 12–13 ms | none |
+| Peak memory holding all 100,000 rows | 107–108 MB | <300 MB |
+| Clean preview, 50,000 untracked files, Swift walk (before) | 329–929 ms | none |
+| Clean preview, 50,000 untracked files, `committo-engine du` (after) | 185–196 ms | none |
+| Engine scan, 150,000 files | 310–608 ms | <1 s |
+| Engine scan, peak memory | 5 MB | <50 MB |
+| Secret scan of the working tree, 10,100 small files | 229 ms | none |
+
+No budget is missed, so diff, merge and graph stay in Swift. Not measured: popover, cold launch, scrolling, merge preview redraw and idle app memory, which need the running app.
 
 ## Gates
 
