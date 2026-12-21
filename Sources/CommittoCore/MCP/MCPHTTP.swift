@@ -136,7 +136,21 @@ public final class MCPHTTPListener: Sendable {
         params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: p)
         let l = try NWListener(using: params)
         l.newConnectionHandler = { [self] c in c.start(queue: queue); serve(c); queue.asyncAfter(deadline: .now() + 20) { c.cancel() } }
+        // Binding is asynchronous: wait for the outcome, so a taken port is an error and not a silent no-op.
+        let settled = DispatchSemaphore(value: 0), failure = Locked<NWError?>(nil)
+        l.stateUpdateHandler = { state in
+            switch state {
+            case .ready: settled.signal()
+            case .failed(let e), .waiting(let e): failure.withLock { $0 = e }; settled.signal()
+            default: break
+            }
+        }
         l.start(queue: queue)
+        let timedOut = settled.wait(timeout: .now() + 5) == .timedOut
+        if timedOut || failure.value != nil {
+            l.cancel()
+            throw ProviderError(message: "Could not listen on 127.0.0.1:\(port): \(failure.value?.localizedDescription ?? "timed out"). Another Committo may already be serving it.")
+        }
         listener.withLock { $0 = l }
     }
     public func stop() { listener.withLock { $0?.cancel(); $0 = nil } }

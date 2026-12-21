@@ -167,6 +167,14 @@ final class MCPScopesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: path) && false)
     }
 
+    #if canImport(Network)
+    func testHTTPListenerReportsATakenPort() throws {
+        let port = UInt16.random(in: 40_000..<60_000)
+        let first = MCPHTTPListener(gateway: gateway(), port: port), second = MCPHTTPListener(gateway: gateway(), port: port)
+        try first.start(); defer { first.stop() }
+        XCTAssertThrowsError(try second.start())
+    }
+    #endif
     func testChannelRejectsGarbageAndLongPaths() async {
         let path = sockPath()
         let l = MCPConfirmChannel.Listener(path: path, timeout: 0.5) { _ in true }
