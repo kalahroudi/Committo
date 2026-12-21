@@ -48,7 +48,8 @@ public enum MCPConfirmChannel {
         return fd
     }
     private static func setTimeout(_ fd: Int32, _ seconds: TimeInterval) {
-        var tv = timeval(tv_sec: Int(seconds), tv_usec: Int32((seconds - seconds.rounded(.down)) * 1_000_000))
+        // tv_usec is Int32 on Darwin and Int on Linux.
+        var tv = timeval(tv_sec: .init(seconds), tv_usec: .init((seconds - seconds.rounded(.down)) * 1_000_000))
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
     }
