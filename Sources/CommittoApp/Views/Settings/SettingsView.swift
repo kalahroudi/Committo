@@ -112,7 +112,7 @@ struct AgentsTab: View {
 
 struct MCPTab: View {
     @Environment(AppModel.self) var model
-    var binary: String { Bundle.main.bundlePath.hasSuffix(".app") ? Bundle.main.bundlePath + "/Contents/MacOS/committo" : "committo" }
+    var binary: String { Bundle.main.bundlePath.hasSuffix(".app") ? Bundle.main.bundlePath + "/Contents/Resources/bin/committo" : "committo" }
     var json: String {
         """
         { "mcpServers": { "committo": { "command": "\(binary)", "args": ["mcp"] } } }
