@@ -2,6 +2,11 @@ import XCTest
 @testable import CommittoCore
 
 /// Per-agent scopes, in-app confirmation, HTTP transport, resources and prompts (M5 gaps), with malformed-input and fuzz cases.
+#if canImport(Glibc)
+private let streamType = Int32(SOCK_STREAM.rawValue)  // an enum on Linux
+#else
+private let streamType = SOCK_STREAM
+#endif
 func rawSend(_ fd: Int32, _ s: String) { _ = s.withCString { send(fd, $0, strlen($0), 0) } }
 
 final class MCPScopesTests: XCTestCase {
@@ -168,7 +173,7 @@ final class MCPScopesTests: XCTestCase {
         XCTAssertTrue(l.start()); defer { l.stop() }
         // A raw client that sends junk gets {"allow":false}, never an approval.
         let junk = await Task.detached { () -> String in
-            let fd = socket(AF_UNIX, SOCK_STREAM, 0); defer { close(fd) }
+            let fd = socket(AF_UNIX, streamType, 0); defer { close(fd) }
             var a = sockaddr_un(); a.sun_family = sa_family_t(AF_UNIX)
             withUnsafeMutableBytes(of: &a.sun_path) { b in for (i, c) in path.utf8.enumerated() { b[i] = c } }
             _ = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
