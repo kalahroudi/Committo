@@ -10,36 +10,17 @@ final class ActionRegistryTests: XCTestCase {
     /// Catalog rows that are built in the engine but have no registry action yet. Every entry is a deliberate, visible gap:
     /// the test fails if an entry becomes covered (remove it) or names a row that is not in the catalog.
     static let notExposedYet: Set<String> = [
-        "Notes (git notes), mailmap, attributes",
-        "Clone: URL or provider picker, shallow, partial, sparse",
-        "Clone with LFS: detect, install git-lfs, download now, on demand or chosen paths, size shown first",
-        "Clone with submodules: init and update recursively, parallel, shallow, HTTPS rewrite, retry failed",
-        "Import existing",
+        // Needs a hosting-provider account and a polling wait for the fork to exist; exposed through the Clone sheet only for now.
         "Fork on the provider, clone it, add `upstream`",
-        "Sync fork with upstream (fast-forward, or rebase/merge with preview)",
-        "Stage hunk or single lines",
-        "Create and apply patch",
-        "Fixup / squash commit for autosquash",
-        "Orphan branch",
-        "Interactive rebase: pick, reword, edit, squash, fixup, drop, reorder",
-        "Undo last history change",
-        "Push rejected: pull with rebase, or merge",
-        "Plain force push (advanced, blocked on protected)",
-        "Search content (pickaxe -S, -G, grep)",
-        "Blame and file history",
+        // Not yet wired to a safe entry point (it seeds a repo from an arbitrary folder).
+        "Import existing",
+        // UI only: layout of a diff, and launching a user-configured external program. An agent must not start programs.
         "Open a diff in an external tool (FileMerge, Kaleidoscope, Beyond Compare, VS Code, custom command)",
         "Side-by-side and image diff (side by side, swipe, onion skin)",
-        "Compare two branches: commits each lacks, files since the fork point or tip to tip",
-        "Bisect, guided, optionally with an agent test",
-        "Submodules: add, update, sync, remove",
-        "Initialise submodules in an existing clone; keep them in step on pull and switch",
-        "LFS in an existing repo: fetch missing files, prune old ones, list locks",
-        "Sparse checkout, partial clone",
+        // Writes that make git run a command later (aliases, signing/gpg/ssh program), or the user's personal identity.
         "Identity profiles per repository: name, email, signing; suggested by remote or folder",
         "Config: aliases",
         "Signing: SSH, GPG, 1Password",
-        "git-flow: set up, start and finish feature / release / hotfix, undo a finish",
-        "Restore a lost commit or branch from the reflog",
     ]
 
     static var rows: [CatalogCoverageTests.Row] { get throws { try CatalogCoverageTests.catalogRows() } }
