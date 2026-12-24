@@ -10,6 +10,7 @@ struct PullRequestsView: View {
     @State private var slug: String?
     @State private var provider: HostingProvider?
     @State private var creating = false
+    @State private var newHead: String?
     @State private var mode: PRIssueMode = .pulls
 
     var body: some View {
@@ -21,6 +22,9 @@ struct PullRequestsView: View {
         .onChange(of: model.requestedPullMode, initial: true) { _, new in
             if let new { mode = new; model.requestedPullMode = nil }
         }
+        .onChange(of: model.requestedPRHead, initial: true) { _, new in
+            if new != nil { mode = .pulls; openRequestedPR() }
+        }
     }
 
     var pullRequests: some View {
@@ -29,7 +33,7 @@ struct PullRequestsView: View {
                 ColumnHeader(title: "Pull Requests", subtitle: slug.map { "\($0) · \(prs.count) open" }, symbol: Pane.pulls.symbol) {
                     if loading { ProgressView().controlSize(.small) }
                     if provider?.capabilities.contains(.issues) == true { PRIssueModePicker(mode: $mode) }
-                    if provider?.capabilities.contains(.createPullRequest) == true { IconButton(symbol: "plus", help: "New pull request") { creating = true } }
+                    if provider?.capabilities.contains(.createPullRequest) == true { IconButton(symbol: "plus", help: "New pull request") { newHead = nil; creating = true } }
                     IconButton(symbol: "arrow.clockwise", help: "Reload") { Task { await load() } }
                 }
                 if let message { EmptyState(symbol: "person.badge.key", title: "Connect an account", message: message) }
@@ -51,7 +55,7 @@ struct PullRequestsView: View {
         .task(id: model.current?.id) { await load() }
         .sheet(isPresented: $creating) {
             if let provider, let slug {
-                NewPullRequestSheet(provider: provider, slug: slug) { pr in
+                NewPullRequestSheet(provider: provider, slug: slug, initialHead: newHead) { pr in
                     prs.insert(pr, at: 0); selected = pr
                     NSWorkspace.shared.open(URL(string: pr.url)!)
                 }
@@ -59,7 +63,17 @@ struct PullRequestsView: View {
         }
     }
 
+    /// "Create pull request" on a branch: opens the sheet once the provider is known.
+    func openRequestedPR() {
+        guard let head = model.requestedPRHead, let provider, slug != nil else { return }
+        model.requestedPRHead = nil
+        guard provider.capabilities.contains(.createPullRequest) else { return }
+        newHead = head; creating = true
+    }
+
     func load() async {
+        // Without a usable account the empty state says why; don't keep the request for later.
+        defer { if provider == nil { model.requestedPRHead = nil } else { openRequestedPR() } }
         guard let repo = model.current, let remote = await repo.remoteURL() else { message = "This repo has no remote."; return }
         guard let (kind, host, path) = Self.parse(remote) else { message = "Unrecognised remote: \(remote)"; return }
         guard let acct = model.accounts.first(where: { $0.provider == kind && $0.host == host }) else { message = "Add a \(kind.displayName) account in Settings → Accounts (OAuth, token, or gh CLI)."; return }

@@ -164,6 +164,7 @@ struct NamePrompt: View {
     var message: String? = nil
     var action: String = "Create"
     var initial: String = ""
+    var toggle: (label: String, isOn: Binding<Bool>)? = nil
     let onSubmit: (String) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -184,6 +185,7 @@ struct NamePrompt: View {
             if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
             TextField(placeholder, text: $text).textFieldStyle(.roundedBorder).focused($focused).onSubmit(submit)
             if let p = problem { Text(p).font(.caption).foregroundStyle(.orange) }
+            if let toggle { Toggle(toggle.label, isOn: toggle.isOn) }
             HStack { Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(action, action: submit).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(trimmed.isEmpty || problem != nil)

@@ -4,10 +4,10 @@ import CommittoCore
 
 struct BranchesView: View {
     @Environment(AppModel.self) var model
-    enum Prompt: Identifiable { case newBranch, rename(Branch), newTag, stashBranch(Stash)
-        var id: String { switch self { case .newBranch: "new"; case .rename(let b): "rename-\(b.id)"; case .newTag: "tag"; case .stashBranch(let s): "stash-\(s.id)" } } }
-    enum Confirm: Identifiable { case deleteBranch(Branch), deleteRemote(Branch), dropStash(Stash), deleteTag(Tag)
-        var id: String { switch self { case .deleteBranch(let b), .deleteRemote(let b): b.id; case .dropStash(let s): s.id; case .deleteTag(let t): "t-\(t.id)" } } }
+    enum Prompt: Identifiable { case newBranch, newTag, stashBranch(Stash)
+        var id: String { switch self { case .newBranch: "new"; case .newTag: "tag"; case .stashBranch(let s): "stash-\(s.id)" } } }
+    enum Confirm: Identifiable { case dropStash(Stash), deleteTag(Tag)
+        var id: String { switch self { case .dropStash(let s): s.id; case .deleteTag(let t): "t-\(t.id)" } } }
     @State private var prompt: Prompt?
     @State private var confirm: Confirm?
     @State private var dropTarget: String?
@@ -49,7 +49,7 @@ struct BranchesView: View {
             if let s = shownStash {
                 StashDetail(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStash(s) }, onClose: { selectedStash = nil })
             } else if let b = shownBranch {
-                BranchDetail(branch: b, menu: { menu(b) }, onSwitch: { checkout(b) })
+                BranchDetail(branch: b, menu: { BranchMenuItems(model: model, branch: b) }, onSwitch: { checkout(b) })
             } else {
                 EmptyState(symbol: "arrow.triangle.branch", title: "Select a branch or stash", message: "See where it points, how it compares with its upstream, and what its last commit changed.")
             }
@@ -59,8 +59,6 @@ struct BranchesView: View {
             switch p {
             case .newBranch: NamePrompt(title: "New branch", placeholder: "feature/awesome", message: "From \(model.status.branch). Uncommitted changes come along.", action: "Create and Switch") { n in
                 model.perform("Creating \(n)", key: "create-branch", success: "On new branch \(n)") { try await $0.createBranch(n) } }
-            case .rename(let b): NamePrompt(title: "Rename \(b.name)", placeholder: b.name, action: "Rename", initial: b.name) { n in
-                model.perform("Renaming", key: "rename:\(b.id)", success: "Renamed to \(n)") { try await $0.renameBranch(b.name, to: n) } }
             case .newTag: NamePrompt(title: "New tag at HEAD", placeholder: "v1.2.0", action: "Create Tag") { n in
                 model.perform("Tagging", key: "tag", success: "Tagged \(n)") { try await $0.tag(n) } }
             case .stashBranch(let s): NamePrompt(title: "Apply stash to a new branch", placeholder: "feature/from-stash",
@@ -70,10 +68,6 @@ struct BranchesView: View {
         }
         .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible, presenting: confirm) { c in
             switch c {
-            case .deleteBranch(let b):
-                Button("Delete \(b.name)", role: .destructive) { deleteBranch(b) }
-            case .deleteRemote(let b):
-                Button("Delete \(b.name) on the remote", role: .destructive) { model.perform("Deleting \(b.name)", key: "delete:\(b.id)", success: "Deleted \(b.name)") { try await $0.deleteRemoteBranch(b.name) } }
             case .dropStash(let s):
                 Button("Drop stash", role: .destructive) { if selectedStash == s.hash { selectedStash = nil }; model.dropStash(s) }
             case .deleteTag(let t):
@@ -81,34 +75,14 @@ struct BranchesView: View {
             }
         } message: { c in
             switch c {
-            case .deleteBranch: Text("If it has unmerged commits you'll be asked again. You can restore it from Time Machine.")
-            case .deleteRemote: Text("Removes the branch for everyone using this remote.")
             case .dropStash(let s): Text("“\(s.message)” and its \(s.fileCount.map { "\($0) " } ?? "")changed files are deleted (recoverable only with git fsck).")
             case .deleteTag: Text("Deletes the local tag only.")
             }
         }
-        .branchDropDialog(model)
     }
 
     var confirmTitle: String {
-        switch confirm { case .deleteBranch(let b): "Delete branch \(b.name)?"; case .deleteRemote(let b): "Delete \(b.name) on the remote?"
-        case .dropStash: "Drop this stash?"; case .deleteTag(let t): "Delete tag \(t.name)?"; case nil: "" }
-    }
-
-    /// Safe delete first; only if git says it's unmerged, ask once more and force.
-    func deleteBranch(_ b: Branch) {
-        model.perform("Deleting \(b.name)", key: "delete:\(b.id)", success: "Deleted \(b.name)") { r in
-            do { try await r.deleteBranch(b.name) }
-            catch where "\(error)".contains("not fully merged") {
-                let force = await MainActor.run { () -> Bool in
-                    let a = NSAlert(); a.messageText = "\(b.name) has commits that aren't merged anywhere"
-                    a.informativeText = "Delete it anyway? You can bring it back from Time Machine (reflog)."
-                    a.addButton(withTitle: "Delete Anyway"); a.addButton(withTitle: "Keep"); a.buttons.first?.hasDestructiveAction = true
-                    return a.runModal() == .alertFirstButtonReturn
-                }
-                if force { try await r.deleteBranch(b.name, force: true) } else { throw CancellationError() }
-            }
-        }
+        switch confirm { case .dropStash: "Drop this stash?"; case .deleteTag(let t): "Delete tag \(t.name)?"; case nil: "" }
     }
 
     var list: some View {
@@ -150,19 +124,17 @@ struct BranchesView: View {
             VStack(alignment: .leading, spacing: 1) { Text(b.name).fontWeight(b.isCurrent ? .semibold : .regular)
                 Text("\(b.subject) · \(b.lastCommit.relative)").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Spacer()
-            if model.ops.isRunning(AppModel.switchKey(switchTarget(b))) || model.ops.isRunning("delete:\(b.id)") || model.ops.isRunning("rename:\(b.id)") { ProgressView().controlSize(.mini) }
+            if model.ops.isRunning(AppModel.switchKey(switchTarget(b))) || model.ops.isRunning(AppModel.branchKey(b)) { ProgressView().controlSize(.mini) }
             SyncBadge(ahead: b.ahead, behind: b.behind)
-            if !b.isCurrent {
-                Menu { menu(b) } label: { Image(systemName: "ellipsis.circle").frame(width: 26, height: 26).contentShape(Rectangle()) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 30).help("Branch actions")
-            }
+            Menu { BranchMenuItems(model: model, branch: b) } label: { Image(systemName: "ellipsis.circle").frame(width: 26, height: 26).contentShape(Rectangle()) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 30).help("Branch actions")
         }
         .frame(minHeight: 32)
         .contentShape(Rectangle())
         .tag("b:" + b.id)
         // Double-click switches, like every desktop git client.
         .onTapGesture(count: 2) { checkout(b) }
-        .contextMenu { menu(b) }
+        .contextMenu { BranchMenuItems(model: model, branch: b) }
         // Drag a branch onto another (the current one or any local branch) to choose merge or rebase.
         .draggable(b.name)
         .dropDestination(for: String.self, action: { names, _ in
@@ -170,27 +142,6 @@ struct BranchesView: View {
             return model.dropBranch(n, onto: b.name)
         }, isTargeted: { dropTarget = $0 ? b.id : (dropTarget == b.id ? nil : dropTarget) })
         .background(dropTarget == b.id ? Theme.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    @ViewBuilder func menu(_ b: Branch) -> some View {
-        if !b.isCurrent { Button(b.isRemote ? "Check out as local branch" : "Switch to \(b.name)") { checkout(b) } }
-        if !b.isCurrent {
-            Button("Merge into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(b.name) }
-            Button("Rebase \(model.status.branch) onto \(b.name)…", systemImage: "arrow.triangle.capsulepath") { model.showMerge(b.name, mode: .rebase) }
-            Button("Compare with \(model.status.branch)…", systemImage: "arrow.left.arrow.right") { model.showCompare(base: model.status.branch, head: b.name) }
-        }
-        if !b.isRemote {
-            Divider()
-            Menu("Restack onto", systemImage: "square.stack.3d.up") {
-                ForEach(model.branches.filter { !$0.isRemote && $0.name != b.name }) { t in Button(t.name) { model.requestRestack(branch: b.name, onto: t.name) } }
-            }
-            Button("Rename…", systemImage: "pencil") { prompt = .rename(b) }
-            Button("Copy name", systemImage: "doc.on.doc") { model.copyToPasteboard(b.name) }
-            if !b.isCurrent { Button("Delete…", role: .destructive) { confirm = .deleteBranch(b) } }
-        } else {
-            Divider()
-            Button("Delete on remote…", role: .destructive) { confirm = .deleteRemote(b) }
-        }
     }
 
     /// Double-click, context menu and remote checkout all go through the switch flow (sheet when there are changes).
