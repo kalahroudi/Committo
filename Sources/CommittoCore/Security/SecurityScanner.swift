@@ -123,6 +123,16 @@ public struct TreeScan: Decodable, Sendable {
 }
 
 extension SecurityScanner {
+    /// One line for a whole-tree scan. `findings` may be capped below `total`, so the number of
+    /// files with findings is then a lower bound.
+    public static func treeSummary(findings: [Finding], total: Int, scanned: Int, skipped: Int) -> String {
+        let capped = total > findings.count
+        let count = capped ? "first \(findings.count) of \(total)" : "\(total)"
+        let hit = Set(findings.map(\.file)).count
+        let place = total == 0 ? "" : " in \(capped ? "at least " : "")\(hit) file\(hit == 1 ? "" : "s")"
+        return "\(count) secret finding\(total == 1 ? "" : "s")\(place) (\(scanned) scanned" + (skipped > 0 ? ", \(skipped) skipped)" : ")")
+    }
+
     static let maxTreeFileBytes = 5 << 20
     static let maxTreeFindings = 1000
 

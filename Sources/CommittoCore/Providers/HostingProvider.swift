@@ -112,13 +112,26 @@ public struct ProviderError: LocalizedError, Sendable {
     }
 }
 
+/// A provider may redirect to a signed storage URL (job logs); the account token must not follow it there.
+final class RedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
+    static func follow(_ new: URLRequest, from old: URL?) -> URLRequest {
+        var r = new
+        if r.url?.host != old?.host || r.url?.scheme != old?.scheme { r.setValue(nil, forHTTPHeaderField: "Authorization") }
+        return r
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(Self.follow(request, from: task.originalRequest?.url))
+    }
+}
+
 enum HTTP {
     // ISO8601DateFormatter is thread-safe for date(from:) and is never reconfigured after init.
     nonisolated(unsafe) static let iso: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
     nonisolated(unsafe) static let iso2 = ISO8601DateFormatter()
     static func date(_ s: String?) -> Date { s.flatMap { iso.date(from: $0) ?? iso2.date(from: $0) } ?? Date() }
     /// How requests reach the network. Tests replace it with a mock server; nothing else should.
-    nonisolated(unsafe) static var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }
+    nonisolated(unsafe) static var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
+    static let session = URLSession(configuration: .default, delegate: RedirectGuard(), delegateQueue: nil)
     static func data(_ req: URLRequest) async throws -> Data {
         let (d, resp) = try await send(req)
         if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {

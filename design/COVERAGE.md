@@ -6,9 +6,9 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 |---|---|---|---|---|
 | 1 | Native Mac app, Swift | – | §2 | Done: app builds and runs (macOS 14+) |
 | 2 | Menu-bar popover with arrow, recent repos, quick actions | 1 | §3.1 | Done |
-| 3 | **PR and issue counters on most active repos (popover)** | 1 | §3.1 | – (counters not built) |
+| 3 | **PR and issue counters on most active repos (popover)** | 1 | §3.1 | Partial: open PR and issue counters for the six most recently active repos (GitHub, GitLab), cached with stale-while-revalidate, header totals, click opens the list, counts in `list_recent_repos` (`HostedCITests`); in-app check by hand. Not built: sparkline, ranking by PR/issue events |
 | 4 | OAuth and tokens for popular providers, gh auth | 8, 12 | §10 | Done (gh, device flow, tokens; Keychain) |
-| 5 | MCP server for agents; **all features MCP-exposed** | 7 | §11 | Done (M5): 129 registry actions generate every MCP tool (`ActionRegistry`, `Sources/CommittoCore/MCP`); read / write / destructive tiers enforced per call (destructive off by default and needs `confirm: true`); JSON-schema validation; bounded audit log; Settings → MCP; 69 of 76 built catalog rows exposed, the rest listed in `ActionRegistryTests.notExposedYet`. Not yet: per-agent scopes, in-app confirmation prompt, HTTP transport, resources and prompts |
+| 5 | MCP server for agents; **all features MCP-exposed** | 7 | §11 | Done (M5): 133 registry actions generate every MCP tool (`ActionRegistry`, `Sources/CommittoCore/MCP`); read / write / destructive tiers enforced per call (destructive off by default and needs `confirm: true`); JSON-schema validation; bounded audit log; Settings → MCP; 69 of 76 built catalog rows exposed, the rest listed in `ActionRegistryTests.notExposedYet`. Not yet: per-agent scopes, in-app confirmation prompt, HTTP transport, resources and prompts |
 | 6 | Agent lens view (what every agent is doing, per branch) | 6, 9 | §8 | Done (batched scan) |
 | 7 | PR deep dive: security scan, agent review | 4, 11 | §7 | Done (GitHub/GitLab) |
 | 8 | PR hooks into local CI, agent review, **agent test** | 4 | §7.2–7.3 | Done: the ready-to-merge card runs local CI (`act`), agent review and agent test, and can push the tests to the PR |
@@ -32,13 +32,13 @@ Every request made so far, mapped to where it appears. Legend: **M** = in the mo
 | 27 | **Tags, tag management, releases** | 15 | §7.8 | Partial: tags create/push/delete; releases not built |
 | 28 | **Light, fast, effective, a delight** | 14 (keyboard, instant preview) | §16 | Core budgets met and measured (`Scripts/bench.sh`, see QUALITY.md); UI budgets (popover, launch, scrolling, idle memory) not measured |
 | 29 | **Better logo than a generic "C"** | 18 | §2 | Done |
-| 30 | **CI status highlighted: running, local, remote, self-hosted** | 1, 15 | §7.9 | Partial: act + LAN runner; hosted-provider CI status not built |
+| 30 | **CI status highlighted: running, local, remote, self-hosted** | 1, 15 | §7.9 | Partial: act + LAN runner; GitHub Actions and GitLab CI runs on the CI screen (jobs, steps, log tail, polling backoff, re-run, cancel; `ci_status`, `ci_logs`, `ci_rerun`, `ci_cancel`; `HostedCITests` against a mock server, not a live provider). Not built: ambient status, webhooks, ETA, runner health |
 | 31 | **SecurityCage integration: setup, install, auto-appearing scan, pinned latest, updates** | 4, 5, 13, 16 | §7.10 | Engine done and tested live; UI mock only |
 | 32 | **Tailscale: local machines/servers connect as CI runners; setup automated in-app** | 15, 16, 12 | §7.11 | – (mock and spec only) |
 | 33 | **Managing branches whose PRs are merged** | 10 | §7.12 | Done in Core and app (`BranchCleanup.swift`, `Restack.swift`, Branches → Clean Up, Time Machine → Deleted branches); settings screen for auto-clean modes, weekly sweep counter, remote auto-delete tier and MCP tools not built |
 | 34 | **GitHub Pages so the mockup and screenshots can be shared** | – | README | site built in `docs/`; needs the one-time Pages setting |
 | 35 | **All git operations: cherry-pick, interactive rebase, reset, force push and the rest** | 6, 7 (new) | §4.9, GIT-OPERATIONS.md | Catalog of 69: 28 done in the app, 19 partly, 22 not yet (see `GIT-OPERATIONS.md`) |
-| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 572 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
+| 36 | **Everything tested; memory management** | – | §16, QUALITY.md | 580 Core tests under sanitizers on macOS and Linux; engine tests; app checked by hand |
 | 37 | **Apache 2.0 license; no pricing yet** | – | §15 | Done |
 | 25 | main branch, protected; Apache 2.0; README with agent prompt, logo, screenshots | – | – | main protected; README, LICENSE, agent prompt done |
 

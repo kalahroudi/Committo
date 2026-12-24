@@ -4,6 +4,10 @@ import CommittoCore
 struct PopoverView: View {
     @Environment(AppModel.self) var model
     @State private var query = ""
+    @State private var counters = CounterModel()
+
+    /// The repositories with the newest commits; only these are asked for counts.
+    var mostActive: [RepoSummary] { Array(model.recents.sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) }.prefix(6)) }
 
     var filtered: [RepoSummary] {
         query.isEmpty ? model.recents : model.recents.filter { $0.repo.name.localizedCaseInsensitiveContains(query) || $0.branch.localizedCaseInsensitiveContains(query) }
@@ -18,11 +22,18 @@ struct PopoverView: View {
                     quickActions
                     if model.lens.contains(where: \.isLive) || !model.lens.isEmpty { lensStrip }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("RECENT").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary).padding(.horizontal, 4)
+                        HStack {
+                            Text("RECENT")
+                            Spacer()
+                            let shown = mostActive.compactMap { counters.counts[$0.repo.url.path] }
+                            if !shown.isEmpty {
+                                Text("\(shown.reduce(0) { $0 + $1.openPRs }) PRs · \(shown.reduce(0) { $0 + $1.openIssues }) issues")
+                            }
+                        }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary).padding(.horizontal, 4)
                         if filtered.isEmpty {
                             Text(query.isEmpty ? "No repositories yet — open or clone one." : "No matches").font(.callout).foregroundStyle(.secondary).padding(.vertical, 20).frame(maxWidth: .infinity)
                         }
-                        ForEach(filtered) { RepoRow(summary: $0) }
+                        ForEach(filtered) { RepoRow(summary: $0, counts: counters.counts[$0.repo.url.path]) }
                     }
                 }.padding(14)
             }
@@ -30,6 +41,13 @@ struct PopoverView: View {
         }
         .frame(width: 400, height: 560)
         .background(.ultraThinMaterial)
+        .onAppear { Task { await counters.refresh(mostActive, maxAge: 30) } }
+        .task(id: mostActive.map(\.id)) {
+            while !Task.isCancelled {
+                await counters.refresh(mostActive, maxAge: 300)
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
     }
 
     var header: some View {
@@ -110,6 +128,7 @@ struct QuickTile: View {
 struct RepoRow: View {
     @Environment(AppModel.self) var model
     let summary: RepoSummary
+    var counts: RepoCounts?
     @State private var hover = false
     var body: some View {
         HStack(spacing: 10) {
@@ -126,10 +145,27 @@ struct RepoRow: View {
                 IconButton(symbol: "terminal", help: "Open in Terminal") { model.openTerminal(summary.repo.url) }
                 IconButton(symbol: "chevron.left.forwardslash.chevron.right", help: "Open in editor") { model.openEditor(summary.repo.url) }
                 IconButton(symbol: "folder", help: "Reveal in Finder") { model.reveal(summary.repo.url) }
-            } else { SyncBadge(ahead: summary.ahead, behind: summary.behind) }
+            } else {
+                SyncBadge(ahead: summary.ahead, behind: summary.behind)
+                if let c = counts {
+                    counter(c.openPRs, symbol: "arrow.triangle.pull", tint: c.ciFailing ? .red : c.awaitingReview > 0 ? Theme.accent : .secondary, mode: .pulls,
+                            help: "\(c.openPRs) open pull requests" + (c.awaitingReview > 0 ? ", \(c.awaitingReview) awaiting your review" : "") + (c.ciFailing ? ", CI failing" : ""))
+                    counter(c.openIssues, symbol: "smallcircle.filled.circle", tint: .secondary, mode: .issues, help: "\(c.openIssues) open issues")
+                }
+            }
         }
         .padding(8).background(hover ? Color.primary.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle()).onHover { hover = $0 }
         .onTapGesture { Task { await model.open(summary.repo.url, show: true) } }
+    }
+
+    func counter(_ n: Int, symbol: String, tint: Color, mode: PRIssueMode, help: String) -> some View {
+        Button {
+            model.requestedPullMode = mode; model.pane = .pulls
+            Task { await model.open(summary.repo.url, show: true) }
+        } label: {
+            HStack(spacing: 3) { Image(systemName: symbol); Text("\(n)").monospacedDigit() }
+                .font(.system(size: 11, weight: .medium)).foregroundStyle(tint).opacity(n == 0 && tint == .secondary ? 0.4 : 1)
+        }.buttonStyle(.plain).help(help)
     }
 }

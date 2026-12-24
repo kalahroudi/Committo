@@ -106,8 +106,7 @@ struct SecurityView: View {
             let result = try await SecurityScanner().scanTree(r)
             guard !Task.isCancelled else { return }
             findings = result.findings
-            let shown = result.total > result.findings.count ? "first \(result.findings.count) of \(result.total)" : "\(result.total)"
-            note = "\(shown) secret finding\(result.total == 1 ? "" : "s") in \(result.files) files" + (result.skipped > 0 ? ", \(result.skipped) skipped" : "")
+            note = SecurityScanner.treeSummary(findings: result.findings, total: result.total, scanned: result.files, skipped: result.skipped)
         } catch {
             guard !Task.isCancelled else { return }
             note = "Scan failed: \(error.localizedDescription)"

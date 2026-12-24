@@ -42,7 +42,13 @@ public enum Actions {
         Action("list_recent_repos", "List recent repositories", "List recently used git repositories with branch and dirty state.", tier: .read, repo: false,
                trace: .spec("SPEC §3.1")) { _ in
             var out: [String] = []
-            for r in RepoStore.shared.all().prefix(15) { if let s = await RepoStore.shared.summary(r) { out.append("\(r.path)  [\(s.branch)] dirty:\(s.dirty) ↑\(s.ahead) ↓\(s.behind)") } }
+            let counts = RepoCounterCache.load()
+            for r in RepoStore.shared.all().prefix(15) {
+                if let s = await RepoStore.shared.summary(r) {
+                    let c = counts[r.path].map { " prs:\($0.openPRs) issues:\($0.openIssues) review_requested:\($0.awaitingReview) ci_failing:\($0.ciFailing)" } ?? ""
+                    out.append("\(r.path)  [\(s.branch)] dirty:\(s.dirty) ↑\(s.ahead) ↓\(s.behind)" + c)
+                }
+            }
             return out.isEmpty ? "No repos known. Open one in Committo first." : out.joined(separator: "\n")
         },
         Action("repo_status", "Repository status", "Branch, upstream sync and changed files.", tier: .read, trace: .spec("SPEC §3.2")) { a in

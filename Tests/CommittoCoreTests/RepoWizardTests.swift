@@ -23,7 +23,7 @@ final class RepoWizardTests: XCTestCase {
         _ = try await Shell.check("git", ["init", "-q", "--bare", "-b", "main", bare.path])
     }
     override func tearDown() async throws {
-        HTTP.send = { try await URLSession.shared.data(for: $0) }
+        HTTP.send = { try await HTTP.session.data(for: $0) }
         for (k, v) in saved { if let v { setenv(k, v, 1) } else { unsetenv(k) } }
         if let root { try? FileManager.default.removeItem(at: root) }
     }

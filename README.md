@@ -43,7 +43,7 @@ Ground rules
 - Work in small PRs against `main`. `main` is protected: open a PR, wait for CI (core-linux, app-macos), sign commits.
 
 Current state: M0, M1, M1.5 (daily driver to replace Tower) and M2 (built-in 3-way merge editor) are done: the app builds, launches and is used daily;
-Core has 572 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
+Core has 580 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
 (`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Merge preview, the commit composer and branch and remote management (switch sheet, detached-HEAD banner, remotes, annotated and moved tags) are done too. M4 (repo wizard and rulesets), M5 (action registry and MCP tiers) and most of M3 (PRs, issues, gates) are done. M6 (SPEC section 12) is started: Sparkle updates, release scripts and workflow exist; notarization and the public beta need credentials (docs/RELEASE.md). Next is the rest of M3. Run Scripts/ci-local.sh before pushing.
 
 Then proceed with M6. After each milestone update the status table in README.md and add tests for any
@@ -103,13 +103,13 @@ These are mockups of the intended UI (see [design/mockup](design/mockup/index.ht
 
 A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, built for people who code with agents.
 
-- **Menu-bar popover** (NSPopover, so it has the native arrow pointing at the icon): recent repos with branch / dirty / ahead-behind, hover actions (Terminal, editor, Finder), quick tiles (Open, Clone, Fetch all, Lens, Scan, CI), live agent strip.
+- **Menu-bar popover** (NSPopover, so it has the native arrow pointing at the icon): recent repos with branch / dirty / ahead-behind, hover actions (Terminal, editor, Finder), quick tiles (Open, Clone, Fetch all, Lens, Scan, CI), live agent strip, open PR and issue counters on the most active repos.
 - **Main window**: Changes (line/hunk staging, AI commit messages), History (lane-routed commit graph), Branches / stashes / worktrees / tags, Reflog "Time Machine", ⌘K command palette, ⌘Z undo of the last history change.
 - **Agent Lens** (built for agents): every branch/worktree attributed to Claude, Codex, Cursor, Copilot, Gemini, Aider, Command Code, Devin…, with live "working" pulse, commit timeline, churn bars. Dispatch an agent into its own worktree and watch tool calls stream in.
 - **PR deep dive**: risk score, offline security scan of added lines, check runs, agent review, post as comment (GitHub + GitLab).
 - **Security scan**: secrets, risky code patterns, CI/workflow red flags, sensitive files; OSV.dev client for dependency CVEs.
 - **Agents**: Claude Code headless (`claude -p --output-format stream-json`), direct APIs (Anthropic, OpenAI-compatible), CLI adapters (Codex, Gemini CLI, Aider, Command Code, dsh — editable templates), and an **MCP bridge** that wraps any MCP server tool as an agent.
-- **MCP server for agents** (`committo mcp`): 129 tools generated from one action registry (repos, status, log, diff, branches, stash, tags, push, history tools, branch clean-up, restack, range-diff, history scrub, pull requests, issues, repo wizard, security scan, Agent Lens, CI). Three risk tiers (read, write, destructive) you switch in Settings → MCP; destructive is off by default, and each call needs `confirm: true` plus your approval in a Committo prompt; per-agent scopes (tier ceiling, repository allowlist); optional localhost HTTP transport with a Keychain bearer token; resources and prompts; every call is audited.
+- **MCP server for agents** (`committo mcp`): 133 tools generated from one action registry (repos, status, log, diff, branches, stash, tags, push, history tools, branch clean-up, restack, range-diff, history scrub, pull requests, issues, repo wizard, security scan, Agent Lens, CI). Three risk tiers (read, write, destructive) you switch in Settings → MCP; destructive is off by default, and each call needs `confirm: true` plus your approval in a Committo prompt; per-agent scopes (tier ceiling, repository allowlist); optional localhost HTTP transport with a Keychain bearer token; resources and prompts; every call is audited.
 - **Local CI**: [`act`](https://github.com/nektos/act) integration, plus `committo ci-serve` to turn any box on your LAN into a runner (Bonjour-discoverable, bearer-token auth).
 - **Auth**: `gh` CLI reuse / `gh auth login --web`, OAuth device flow (GitHub, GitLab; bring your own OAuth client id), PKCE helper for others, personal access tokens for GitHub, GitLab, Bitbucket, Azure DevOps, Gitea. Secrets live in the Keychain.
 - Insights: contribution heatmap, contributors, churn hotspots (Swift Charts / Canvas).
@@ -119,7 +119,7 @@ A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, b
 ```sh
 (cd engine && cargo build --release)   # optional Rust engine for large projects; the app finds it in engine/target in dev
 swift build            # core + CLI on Linux or macOS; app target on macOS only
-swift test             # 572 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
+swift test             # 580 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
 Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the icon)
 ```
 
@@ -130,7 +130,7 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 | Area | State |
 |---|---|
 | Milestones | **M0, M1, M1.5, M2, M4 and M5 done; M3 mostly done** (PR create, review, merge and gates, issues; open: Bitbucket merge, Gitea PR API, offline PR checkouts, weekly soak). M6 started (Sparkle updates, MCP `update_check`/`update_install`, signing/notarization/appcast scripts and release workflow built; nothing run against real credentials, so notarization and the beta are open). Next: the rest of M3 and finishing M6 ([SPEC §14](design/SPEC.md)) |
-| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 572 tests |
+| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 580 tests |
 | SecurityCage installer (pin, verify, self-test, update, rollback), scan, MCP tools | **Compiled and tested live** against github.com/kalahroudi/securitycage; UI is mock only |
 | SwiftUI app, status item, icon script | **Builds, launches and is used daily on macOS** (`Scripts/bundle.sh` → `dist/Committo.app`) |
 | `CIServer` (Network.framework) | Compiles; untested |
