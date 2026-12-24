@@ -63,6 +63,8 @@ final class AppModel {
     /// The file selected in Changes, offered by ⌘K ("Show history of…", "Blame…").
     var selectedFile: String?
     var accounts: [Account] = AccountStore.shared.all()
+    /// Set by the popover's counters; the pull request pane takes it and clears it.
+    var requestedPullMode: PRIssueMode?
     var registry = AgentRegistry()
     var selectedAgentID: String = UserDefaults.standard.string(forKey: "agentID") ?? "claude-code" { didSet { UserDefaults.standard.set(selectedAgentID, forKey: "agentID") } }
     var openMainWindow: (() -> Void)?

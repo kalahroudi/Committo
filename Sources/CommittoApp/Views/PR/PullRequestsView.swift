@@ -13,9 +13,14 @@ struct PullRequestsView: View {
     @State private var mode: PRIssueMode = .pulls
 
     var body: some View {
-        if mode == .issues, let provider, let slug, provider.capabilities.contains(.issues) {
-            IssuesView(provider: provider, slug: slug, mode: $mode)
-        } else { pullRequests }
+        Group {
+            if mode == .issues, let provider, let slug, provider.capabilities.contains(.issues) {
+                IssuesView(provider: provider, slug: slug, mode: $mode)
+            } else { pullRequests }
+        }
+        .onChange(of: model.requestedPullMode, initial: true) { _, new in
+            if let new { mode = new; model.requestedPullMode = nil }
+        }
     }
 
     var pullRequests: some View {

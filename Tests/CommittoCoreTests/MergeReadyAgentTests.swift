@@ -6,7 +6,7 @@ import FoundationNetworking
 
 /// Provider merge options and ruleset locks (§7.6), the readiness card (§7.2).
 final class MergeReadinessTests: XCTestCase {
-    override func tearDown() { HTTP.send = { try await URLSession.shared.data(for: $0) } }
+    override func tearDown() { HTTP.send = { try await HTTP.session.data(for: $0) } }
 
     func testGitHubRulesetAndRepositorySettingsLockMethodsWithReasons() throws {
         var r = MergeRules()
