@@ -6,6 +6,7 @@ struct NewPullRequestSheet: View {
     @Environment(\.dismiss) var dismiss
     let provider: HostingProvider
     let slug: String
+    var initialHead: String? = nil
     let onCreated: (PullRequest) -> Void
     @State private var head = ""
     @State private var base = ""
@@ -58,7 +59,8 @@ struct NewPullRequestSheet: View {
     func start() async {
         guard let r = model.current else { return }
         branches = ((try? await r.branches()) ?? []).filter { !$0.isRemote }.map(\.name)
-        head = (try? await r.currentBranch()) ?? ""
+        let current = (try? await r.currentBranch()) ?? ""
+        head = initialHead.flatMap { branches.contains($0) ? $0 : nil } ?? current
         base = await r.defaultBaseBranch() ?? branches.first(where: { $0 != head }) ?? head
     }
 
@@ -79,7 +81,7 @@ struct NewPullRequestSheet: View {
         Task {
             defer { working = false }
             do {
-                if needsPush { try await r.push(branch: d.head, setUpstream: pushState == .noUpstream) }
+                if needsPush { try await r.push(branch: d.head, localBranch: d.head, setUpstream: pushState == .noUpstream) }
                 let pr = try await provider.createPullRequest(repo: slug, title: d.title, body: d.body, head: d.head, base: d.base, draft: d.draft)
                 onCreated(pr); dismiss()
             } catch { failure = error.localizedDescription }

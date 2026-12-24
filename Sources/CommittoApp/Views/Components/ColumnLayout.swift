@@ -280,7 +280,7 @@ struct CommitDetailView: View {
             }
             if !commit.refs.isEmpty || !commit.parents.isEmpty {
                 HStack(spacing: 6) {
-                    ForEach(commit.refs.prefix(4), id: \.self) { RefChip(ref: $0) }
+                    ForEach(commit.refs.prefix(4), id: \.self) { BranchRefChip(ref: $0) }
                     if commit.isMerge { Chip(text: "merge · changes vs first parent", symbol: "arrow.triangle.merge", tint: .purple) }
                     Spacer()
                     if !files.isEmpty {

@@ -91,6 +91,11 @@ final class AppModel {
     var secretScanRequested = false
     /// Branch dropped onto another in Branches: the merge / rebase choices.
     var branchDrop: BranchDropRequest?
+    /// Right-click branch menu (`Views/Changes/BranchMenu.swift`): naming sheet, delete and reset confirmations, PR head.
+    var branchPrompt: BranchPrompt?
+    var branchToDelete: Branch?
+    var resetRequest: ResetRequest?
+    var requestedPRHead: String?
     /// A commit message prepared by an operation (squash); the commit box takes it once.
     var preparedMessage: String?
     /// Paths resolved during the current operation that "Undo resolution" can put back into conflict.

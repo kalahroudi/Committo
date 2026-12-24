@@ -13,13 +13,12 @@ struct HistoryView: View {
     @State private var content: String
     @State private var contentMode: HistoryFilter.ContentMode
     @State private var namePrompt: NameTarget?
-    @State private var resetTarget: Commit?
     @State private var rebaseBase: Commit?
     /// ⌘/⇧-click multi-selection for cherry-pick / revert of several commits (`MultiPickSheet.swift`).
     @State private var picked = CommitSelection()
 
-    enum NameTarget: Identifiable { case branch(Commit), tag(Commit)
-        var id: String { switch self { case .branch(let c): "b\(c.hash)"; case .tag(let c): "t\(c.hash)" } } }
+    enum NameTarget: Identifiable { case tag(Commit)
+        var id: String { switch self { case .tag(let c): "t\(c.hash)" } } }
 
     init(filter f: HistoryFilter) {
         _search = State(initialValue: f.search); _author = State(initialValue: f.author)
@@ -61,19 +60,11 @@ struct HistoryView: View {
         .onAppear { showFilters = !author.isEmpty || !path.isEmpty || !content.isEmpty }
         .sheet(item: $namePrompt) { t in
             switch t {
-            case .branch(let c): NamePrompt(title: "New branch at \(c.shortHash)", placeholder: "feature/from-\(c.shortHash)", message: c.subject, action: "Create and Switch") { n in
-                model.perform("Creating \(n)", key: "create-branch", success: "On new branch \(n)") { try await $0.createBranch(n, from: c.hash) } }
             case .tag(let c): NamePrompt(title: "Tag \(c.shortHash)", placeholder: "v1.2.0", message: c.subject, action: "Create Tag") { n in
                 model.perform("Tagging", key: "tag", success: "Tagged \(n)") { try await $0.tag(n, at: c.hash) } }
             }
         }
         .sheet(item: $rebaseBase) { c in RebaseSheet(base: c.hash, baseSubject: c.subject) }
-        .confirmationDialog("Reset \(model.status.branch) to \(resetTarget?.shortHash ?? "")?", isPresented: Binding(get: { resetTarget != nil }, set: { if !$0 { resetTarget = nil } }),
-                            titleVisibility: .visible, presenting: resetTarget) { c in
-            Button("Keep changes, unstaged (mixed)", systemImage: "arrow.uturn.backward") { reset(c, "--mixed") }
-            Button("Keep changes, staged (soft)", systemImage: "arrow.uturn.backward.square") { reset(c, "--soft") }
-            Button("Discard all changes (hard)", role: .destructive) { reset(c, "--hard") }
-        } message: { c in Text("Commits after “\(c.subject)” leave the branch. A backup is in Time Machine, and ⌥⌘Z undoes it.") }
     }
 
     var scopeLabel: String {
@@ -200,12 +191,6 @@ struct HistoryView: View {
         }
     }
 
-    func reset(_ c: Commit, _ mode: String) {
-        model.perform("Resetting to \(c.shortHash)", key: "reset", success: "Reset to \(c.shortHash)") { r in
-            _ = try await Shell.check("git", ["reset", mode, c.hash], cwd: r.url)
-        }
-    }
-
     var pickedCommits: [Commit] { history.rows.map(\.commit).filter { picked.contains($0.hash) } }
     /// Hands a fixup / squash target to the commit composer under Changes.
     func composeFor(_ c: Commit, squash: Bool) {
@@ -225,7 +210,7 @@ struct HistoryView: View {
         Button("Copy hash", systemImage: "number") { model.copyToPasteboard(c.hash) }
         Button("Copy message", systemImage: "text.quote") { model.copyToPasteboard(c.subject) }
         Divider()
-        Button("New branch here…", systemImage: "arrow.triangle.branch") { namePrompt = .branch(c) }
+        Button("New branch here…", systemImage: "arrow.triangle.branch") { model.branchPrompt = .new(start: c.hash, label: c.shortHash, track: false) }
         Button("Tag here…", systemImage: "tag") { namePrompt = .tag(c) }
         Button("Note…", systemImage: "note.text") { model.repoTool = .note(c) }
         Menu("Export", systemImage: "square.and.arrow.up") {
@@ -236,15 +221,13 @@ struct HistoryView: View {
             Button("Bundle of every branch and tag…") { model.exportBundle() }
         }
         Divider()
-        let tips = branchTips(c)
-        ForEach(tips, id: \.self) { b in
-            Button("Merge \(b) into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(b) }
+        // Every branch pointing here gets its full menu.
+        ForEach(branchesAt(c)) { b in
+            Menu(b.name, systemImage: b.isRemote ? "cloud" : "arrow.triangle.branch") { BranchMenuItems(model: model, branch: b) }
         }
-        if tips.isEmpty, !c.refs.contains(where: { $0.hasPrefix("HEAD") }) {
+        if branchTips(c).isEmpty, !c.refs.contains(where: { $0.hasPrefix("HEAD") }) {
             Button("Merge this commit into \(model.status.branch)…", systemImage: "arrow.triangle.merge") { model.showMerge(c.hash) }
         }
-        if let b = tips.first { Button("Rebase \(model.status.branch) onto \(b)…", systemImage: "arrow.triangle.capsulepath") { model.showMerge(b, mode: .rebase) } }
-        if let b = tips.first { Button("Compare \(b) with \(model.status.branch)…", systemImage: "arrow.left.arrow.right") { model.showCompare(base: model.status.branch, head: b) } }
         Divider()
         Button("Cherry-pick onto \(model.status.branch)") { model.perform("Cherry-picking \(c.shortHash)", key: "cherry-pick", success: "Cherry-picked \(c.shortHash)") { try await $0.cherryPick(c.hash) } }
         Button("Revert", systemImage: "arrow.uturn.left") { model.perform("Reverting \(c.shortHash)", key: "revert", success: "Reverted \(c.shortHash)") { try await $0.revert(c.hash) } }
@@ -276,7 +259,13 @@ struct HistoryView: View {
             }
         }.disabled(model.inProgress != nil)
         Divider()
-        Button("Reset \(model.status.branch) to here…", role: .destructive) { resetTarget = c }
+        Button("Reset \(model.status.branch) to here…", role: .destructive) { model.requestReset(to: c.hash, label: c.shortHash) }
+    }
+
+    /// Every branch, current included, whose tip is this commit (local first).
+    func branchesAt(_ c: Commit) -> [Branch] {
+        let names = Set(c.refs.filter { !$0.hasPrefix("tag: ") }.map { $0.replacingOccurrences(of: "HEAD -> ", with: "") })
+        return model.branches.filter { names.contains($0.name) }.sorted { ($0.isRemote ? 1 : 0, $0.name) < ($1.isRemote ? 1 : 0, $1.name) }
     }
 
     /// Branches (local first) whose tip is this commit, other than the current one.
@@ -325,7 +314,7 @@ struct CommitLine: View {
                 if kind != .human { Image(systemName: kind.symbol).font(.system(size: 10)).foregroundStyle(Theme.accent2).help(kind.displayName) }
                 Text(c.author).lineLimit(1)
                 Text(c.shortHash).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.tertiary)
-                ForEach(c.refs.prefix(3), id: \.self) { RefChip(ref: $0) }
+                ForEach(c.refs.prefix(3), id: \.self) { BranchRefChip(ref: $0) }
                 Spacer(minLength: 0)
             }.font(.caption).foregroundStyle(.secondary)
         }.padding(.trailing, 12)

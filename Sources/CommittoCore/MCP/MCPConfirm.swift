@@ -132,8 +132,10 @@ public enum MCPConfirmChannel {
             }
             let sem = DispatchSemaphore(value: 0), answer = Locked(false)
             let task = Task { let r = await decide(req); answer.withLock { $0 = r }; sem.signal() }
-            if sem.wait(timeout: .now() + timeout) == .timedOut { task.cancel(); answer.withLock { $0 = false } }
-            MCPConfirmChannel.sendAll(c, Data("{\"allow\":\(answer.value)}\n".utf8))
+            // After a timeout the answer is never read: a late or cancelled `decide` can still write a yes.
+            var allow = false
+            if sem.wait(timeout: .now() + timeout) == .timedOut { task.cancel() } else { allow = answer.value }
+            MCPConfirmChannel.sendAll(c, Data("{\"allow\":\(allow)}\n".utf8))
         }
     }
 }

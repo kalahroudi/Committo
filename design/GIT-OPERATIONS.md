@@ -83,6 +83,21 @@ Every git operation Committo will support, where it lives, how risky it is, how 
 | Extras | Export: ZIP, patch, bundle | History menu, Branches → ⋯ menu, ⌘K | R | n/a | `export` | no | yes | yes |
 | Extras | Notes (git notes), mailmap, attributes | History menu (Note…), Branches → ⋯ menu, ⌘K | W | revert | `notes_* / config_set` | no | yes | yes |
 
+## Branch menu and drag and drop
+
+Every branch row (Branches, local and remote), the branch detail, and every branch label in History has the same right-click menu; in History a commit's menu also has one submenu per branch pointing at it. Which entries appear is decided in Core (`BranchActions`).
+
+| Group | Local branch | Current branch | Remote branch |
+|---|---|---|---|
+| Start | Switch, new branch from it (switch or not), new tag | new branch, new tag | Check out, new branch, new tag |
+| Integrate | Merge into current, rebase current onto it, reset current to it, cherry-pick its latest commit | | the same |
+| Sync | Push or publish, pull (fast-forward, no switch), fetch, set or remove upstream | Push, pull, fetch, set or remove upstream | Fetch, make current track it |
+| Review | Compare with current or upstream, create pull request | Compare with upstream, create pull request | Compare, create pull request (when a local branch of that name exists) |
+| Edit | Restack, rename, delete | Rename | Delete on remote |
+| Copy | Name, SHA | Name, SHA | Name, SHA |
+
+Dropping one branch onto another (rows or History labels) only opens a choice of merge or rebase; each choice leads to the merge preview, so nothing runs on the drop. Merge, rebase and cherry-pick go through their preview sheets; reset asks for soft, mixed or hard, names what is lost, and backs up first. Deleting keeps the tip as a backup ref for 30 days with a Restore button; deleting on the remote asks twice and is leased on the last fetched tip, so unseen commits are never removed.
+
 ## Safety model for risky operations
 
 Applies to every **D** row and to any operation that can lose uncommitted work.
