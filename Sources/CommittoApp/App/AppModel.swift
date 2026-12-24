@@ -63,6 +63,8 @@ final class AppModel {
     /// The file selected in Changes, offered by ⌘K ("Show history of…", "Blame…").
     var selectedFile: String?
     var accounts: [Account] = AccountStore.shared.all()
+    /// Set by the popover's counters; the pull request pane takes it and clears it.
+    var requestedPullMode: PRIssueMode?
     var registry = AgentRegistry()
     var selectedAgentID: String = UserDefaults.standard.string(forKey: "agentID") ?? "claude-code" { didSet { UserDefaults.standard.set(selectedAgentID, forKey: "agentID") } }
     var openMainWindow: (() -> Void)?
@@ -107,6 +109,8 @@ final class AppModel {
     var switchRequest: SwitchRequest?
     /// New-tag / move-tag sheet.
     var tagSheet: TagSheetRequest?
+    /// Tags timeline and release draft.
+    var showReleases = false
     /// Branch cleanup (SPEC §7.12): the last plan, the sheet, restack sheet and the 30-day deletion log.
     var cleanupPlan: BranchCleanupPlan?
     var showCleanup = false

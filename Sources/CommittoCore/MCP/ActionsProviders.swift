@@ -115,6 +115,10 @@ extension Actions {
             let pin = try await SecurityCageManager().install(sha: a.string("sha"))
             return "Installed \(pin.label) (sha256 \(pin.tarballSHA256.prefix(12))…)"
         },
+        Action("securitycage_rollback", "Roll back SecurityCage", "Switch back to the previously installed SecurityCage version.", tier: .write, repo: false, trace: .spec("SPEC §7.10")) { _ in
+            let sc = SecurityCageManager(); try sc.rollback()
+            return "Rolled back to \(sc.pin()?.label ?? "?")."
+        },
         Action("securitycage_scan", "SecurityCage scan", "Run SecurityCage's free offline plan on a repo or PR checkout. Pass `changed_files` to scope to a pull request. PR code is treated as untrusted by default.", tier: .read,
                params: [.strings("changed_files", "Paths changed by the PR"), .boolean("trust_repo_config", "Only for repos you own")], trace: .spec("SPEC §7.10")) { a in
             let res = try await SecurityCageManager().plan(repo: a.repo().url, changed: a.strings("changed_files"), untrusted: !a.bool("trust_repo_config"))
@@ -140,5 +144,38 @@ extension Actions {
             for try await e in runner.run(req) { switch e { case .log(let l): log.append(l); case .finished(let s): ok = s } }
             return (ok ? "PASSED" : "FAILED") + "\n" + log.suffix(80).joined(separator: "\n")
         },
+        Action("ci_status", "Hosted CI status", "Recent GitHub Actions or GitLab CI runs; with `run`, that run's jobs and steps.", tier: .read,
+               params: [.string("run", "Run or pipeline id", maxLength: 30), .string("branch", "Only this branch", maxLength: 200)], trace: .spec("SPEC §7.9")) { a in
+            let (ci, slug) = try await hostedCI(a.repo())
+            if let run = a.string("run") {
+                return Fmt.lines(try await ci.jobs(repo: slug, runID: run).flatMap { j in
+                    ["\(j.id) [\(j.state.rawValue)] \(j.name)" + (j.runner.map { " on \($0)" } ?? "")] + j.steps.map { "    [\($0.state.rawValue)] \($0.name)" }
+                }, empty: "No jobs.")
+            }
+            return Fmt.lines(try await ci.runs(repo: slug, branch: try a.optionalRef("branch"), limit: 20).map {
+                "\($0.id) [\($0.state.rawValue)] \($0.name) — \($0.ref) @\($0.sha.prefix(7)) \($0.url)"
+            }, empty: "No runs.")
+        },
+        Action("ci_logs", "Hosted CI job log", "The last lines of one job's log. GitHub has it only after the job ends.", tier: .read,
+               params: [.string("job", "Job id from ci_status", required: true, maxLength: 30)], trace: .spec("SPEC §7.9")) { a in
+            let (ci, slug) = try await hostedCI(a.repo())
+            return Fmt.lines(CILog.tail(try await ci.jobLog(repo: slug, jobID: try a.require("job"))), empty: "The log is empty.")
+        },
+        Action("ci_rerun", "Re-run hosted CI", "Re-run a GitHub Actions run or retry a GitLab pipeline.", tier: .write,
+               params: [.string("run", "Run or pipeline id", required: true, maxLength: 30), .boolean("failed_only", "Only the failed jobs")], trace: .spec("SPEC §7.9")) { a in
+            let (ci, slug) = try await hostedCI(a.repo())
+            try await ci.rerun(repo: slug, runID: try a.require("run"), failedOnly: a.bool("failed_only")); return "Re-run requested."
+        },
+        Action("ci_cancel", "Cancel hosted CI", "Cancel a queued or running GitHub Actions run or GitLab pipeline.", tier: .write,
+               params: [.string("run", "Run or pipeline id", required: true, maxLength: 30)], trace: .spec("SPEC §7.9")) { a in
+            let (ci, slug) = try await hostedCI(a.repo())
+            try await ci.cancel(repo: slug, runID: try a.require("run")); return "Cancel requested."
+        },
     ]
+
+    static func hostedCI(_ repo: GitRepository) async throws -> (HostedCI, String) {
+        let (p, slug) = try await RemoteContext.require(repo)
+        guard let ci = p as? HostedCI else { throw ProviderError.unsupported("Hosted CI status", on: p.kind) }
+        return (ci, slug)
+    }
 }

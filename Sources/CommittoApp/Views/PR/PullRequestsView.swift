@@ -13,9 +13,14 @@ struct PullRequestsView: View {
     @State private var mode: PRIssueMode = .pulls
 
     var body: some View {
-        if mode == .issues, let provider, let slug, provider.capabilities.contains(.issues) {
-            IssuesView(provider: provider, slug: slug, mode: $mode)
-        } else { pullRequests }
+        Group {
+            if mode == .issues, let provider, let slug, provider.capabilities.contains(.issues) {
+                IssuesView(provider: provider, slug: slug, mode: $mode)
+            } else { pullRequests }
+        }
+        .onChange(of: model.requestedPullMode, initial: true) { _, new in
+            if let new { mode = new; model.requestedPullMode = nil }
+        }
     }
 
     var pullRequests: some View {
@@ -81,6 +86,8 @@ struct PRDeepDiveView: View {
     @State private var review = ""
     @State private var reviewing = false
     @State private var posted = false
+    @State private var cageInstalled = false
+    @State private var cage: SecurityCageResult?
 
     var body: some View {
         ScrollView {
@@ -94,7 +101,7 @@ struct PRDeepDiveView: View {
                 Button("Compare with an earlier version…", systemImage: "arrow.left.arrow.right") { model.showPullRequestRangeDiff(head: pr.headRef, base: pr.baseRef) }
                     .help("Range-diff: what changed in each commit since you last fetched this branch")
                 if let d = dive {
-                    ReadyToMergeCard(pr: pr, provider: provider, dive: d, review: review)
+                    ReadyToMergeCard(pr: pr, provider: provider, dive: d, review: review, cageInstalled: cageInstalled, cage: cage)
                     HStack(alignment: .top, spacing: 12) {
                         RiskGauge(risk: d.risk).frame(width: 150)
                         Card { VStack(alignment: .leading, spacing: 6) { Text("Why").font(.subheadline.weight(.semibold))
@@ -107,6 +114,8 @@ struct PRDeepDiveView: View {
                             ForEach(d.findings.prefix(40)) { FindingRow(f: $0) }
                         }
                     }
+                    SecurityCageCard(pr: pr, provider: provider, changed: d.files.filter { $0.status != "removed" }.map(\.filename),
+                                     installed: $cageInstalled, result: $cage)
                     if !d.checks.isEmpty {
                         Card { VStack(alignment: .leading, spacing: 6) { Label("Checks", systemImage: "checklist").font(.headline)
                             ForEach(d.checks, id: \.name) { c in HStack { Image(systemName: icon(c)).foregroundStyle(tint(c)); Text(c.name); Spacer(); Text(c.conclusion ?? c.status).font(.caption).foregroundStyle(.secondary) } } } }

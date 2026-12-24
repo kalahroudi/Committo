@@ -137,7 +137,7 @@ struct BranchesView: View {
                             Divider(); Button("Delete…", role: .destructive) { confirm = .deleteTag(t) }
                         }
                 }
-            } header: { HStack { Text("Tags"); Spacer(); Button("New tag…", systemImage: "tag") { model.tagSheet = TagSheetRequest(mode: .create) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("New tag…") } }
+            } header: { HStack { Text("Tags"); Spacer(); Button("Releases…", systemImage: "shippingbox") { model.showReleases = true }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Tag timeline and release draft"); Button("New tag…", systemImage: "tag") { model.tagSheet = TagSheetRequest(mode: .create) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("New tag…") } }
             RemotesSection()
             SubmodulesSection()
             LFSSection()

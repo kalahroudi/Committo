@@ -11,7 +11,8 @@ final class CIModel {
     var lastResult: Bool?
     var servers: [CIServerConfig] = CIServerStore.load()
     var discovered: [CIDiscovery.Found] = []
-    var selectedRunner = "local"          // "local" or server name
+    var selectedRunner = "local"          // "local", "hosted" or server name
+    let hosted = HostedCIModel()
     private let discovery = CIDiscovery()
     private var task: Task<Void, Never>?
 
@@ -46,13 +47,30 @@ struct CIView: View {
     @State private var ci = CIModel()
 
     var body: some View {
+        Group {
+            if ci.selectedRunner == "hosted" { HostedCIView(hosted: ci.hosted) { runnerPicker } } else { local }
+        }
+        .task(id: model.current?.id) {
+            ci.startDiscovery()
+            if let r = model.current { await ci.hosted.resolve(r); await ci.load(r) }
+            if ci.selectedRunner == "hosted", ci.hosted.name == nil { ci.selectedRunner = "local" }
+        }
+    }
+
+    var runnerPicker: some View {
+        @Bindable var ci = ci
+        return Picker("Runner", selection: $ci.selectedRunner) {
+            Text("This Mac (act)").tag("local")
+            if let name = ci.hosted.name { Text(name).tag("hosted") }
+            ForEach(ci.servers) { Text($0.name).tag($0.name) }
+        }.labelsHidden().frame(maxWidth: 170).onChange(of: ci.selectedRunner) { _, v in Task { if v != "hosted", let r = model.current { await ci.load(r) } } }
+    }
+
+    var local: some View {
         ListDetailSplit(key: "ci", listMin: 360, listIdeal: 440, listMax: 620) {
             VStack(spacing: 0) {
             ColumnHeader(title: "CI Runners", subtitle: "\(ci.workflows.count) workflow job\(ci.workflows.count == 1 ? "" : "s")", symbol: Pane.ci.symbol) {
-                Picker("Runner", selection: $ci.selectedRunner) {
-                    Text("This Mac (act)").tag("local")
-                    ForEach(ci.servers) { Text($0.name).tag($0.name) }
-                }.labelsHidden().frame(maxWidth: 170).onChange(of: ci.selectedRunner) { _, _ in Task { if let r = model.current { await ci.load(r) } } }
+                runnerPicker
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -87,7 +105,6 @@ struct CIView: View {
                 }.background(Color.black.opacity(0.25))
             }
         }
-        .task(id: model.current?.id) { ci.startDiscovery(); if let r = model.current { await ci.load(r) } }
     }
 
     var prerequisites: some View {

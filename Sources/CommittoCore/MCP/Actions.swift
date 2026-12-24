@@ -42,7 +42,13 @@ public enum Actions {
         Action("list_recent_repos", "List recent repositories", "List recently used git repositories with branch and dirty state.", tier: .read, repo: false,
                trace: .spec("SPEC §3.1")) { _ in
             var out: [String] = []
-            for r in RepoStore.shared.all().prefix(15) { if let s = await RepoStore.shared.summary(r) { out.append("\(r.path)  [\(s.branch)] dirty:\(s.dirty) ↑\(s.ahead) ↓\(s.behind)") } }
+            let counts = RepoCounterCache.load()
+            for r in RepoStore.shared.all().prefix(15) {
+                if let s = await RepoStore.shared.summary(r) {
+                    let c = counts[r.path].map { " prs:\($0.openPRs) issues:\($0.openIssues) review_requested:\($0.awaitingReview) ci_failing:\($0.ciFailing)" } ?? ""
+                    out.append("\(r.path)  [\(s.branch)] dirty:\(s.dirty) ↑\(s.ahead) ↓\(s.behind)" + c)
+                }
+            }
             return out.isEmpty ? "No repos known. Open one in Committo first." : out.joined(separator: "\n")
         },
         Action("repo_status", "Repository status", "Branch, upstream sync and changed files.", tier: .read, trace: .spec("SPEC §3.2")) { a in
@@ -282,6 +288,38 @@ public enum Actions {
         Action("tag_push", "Push a tag", "Publish a tag to a remote. Others may pick it up at once.", tier: .destructive,
                params: [.string("name", "Tag name", required: true, maxLength: 200), .string("remote", "Remote (default origin)", maxLength: 200)], trace: .catalog(Row.tagPushDelete)) { a in
             try await a.repo().pushTag(try a.ref("name"), remote: try a.optionalRef("remote") ?? "origin"); return "Pushed."
+        },
+        Action("release_list", "Tag and release timeline", "Tags newest first with signed state, commits since the previous tag, and each provider release with download counts.", tier: .read,
+               params: [.integer("limit", "Max tags (default 20)", range: 1...100)], trace: .spec("SPEC §7.8")) { a in
+            let r = try a.repo()
+            var published: [ReleaseInfo] = []
+            if let (p, slug) = await RemoteContext.releases(r) { published = try await p.releases(repo: slug) }
+            return Fmt.lines(try await r.tagTimeline(limit: a.int("limit") ?? 20).map { t in
+                let rel = published.first { $0.tag == t.name }
+                return "\(t.name) \(t.commit.prefix(7))\(t.isSigned ? " signed" : t.isAnnotated ? " annotated" : "") · \(t.commitsSincePrevious) commit(s)\(t.previous.map { " since \($0)" } ?? "")"
+                    + (rel.map { " · \($0.isDraft ? "draft release" : "released")" + ($0.downloads.map { ", \($0) download(s)" } ?? "") } ?? " · no release")
+            }, empty: "No tags.")
+        },
+        Action("release_draft", "Draft a release", "Suggested version bump (from conventional commits and pull request labels), grouped notes and pre-publish checks. Changes nothing.", tier: .read,
+               params: [.string("target", "Commit to release (default HEAD)", maxLength: 200), .string("bump", "Override the suggested bump", choices: VersionBump.allCases.map(\.rawValue))],
+               trace: .spec("SPEC §7.8")) { a in
+            let r = try a.repo(), provider = await RemoteContext.releases(r)
+            let d = try await r.releaseDraft(target: try a.optionalRef("target") ?? "HEAD", bump: a.string("bump").flatMap(VersionBump.init(rawValue:)), provider: provider)
+            let checks = await r.releaseChecks(d, provider: provider)
+            return "version \(d.version) (\(d.bump.rawValue)\(d.previousTag.map { " after \($0)" } ?? ", first release")), \(d.changes.count) change(s)\n"
+                + checks.map { "\($0.state == .passed ? "ok" : $0.state == .failed ? "FAILED" : "unknown") \($0.title): \($0.detail)" }.joined(separator: "\n") + "\n\n" + d.notes
+        },
+        Action("release_publish", "Publish a release", "Tag the commit (signed when a key is set up), push the tag and publish the release on GitHub or GitLab. Public at once unless draft.", tier: .destructive,
+               params: [.string("tag", "Tag to create, e.g. v1.2.0", required: true, maxLength: 200), .string("target", "Commit (default HEAD)", maxLength: 200),
+                        .string("notes", "Release notes (default: generated)"), .string("name", "Release title (default: the tag)", maxLength: 300),
+                        .boolean("draft", "Keep as a draft (GitHub)"), .boolean("prerelease", "Mark as pre-release")], trace: .spec("SPEC §7.8")) { a in
+            let r = try a.repo(), tag = try a.ref("tag"), target = try a.optionalRef("target") ?? "HEAD"
+            guard let (p, slug) = await RemoteContext.releases(r) else { throw ProviderError(message: "Releases need a connected GitHub or GitLab account for this repository's remote.") }
+            var notes = a.string("notes") ?? ""
+            if notes.isEmpty { notes = try await r.releaseDraft(target: target, provider: (p, slug)).notes }
+            let done = try await r.publishRelease(NewRelease(tag: tag, name: a.string("name")?.nonEmpty ?? tag, notes: notes, draft: a.bool("draft"), prerelease: a.bool("prerelease")),
+                                                  target: target, provider: p, slug: slug)
+            return "Published \(tag)\(done.signed ? " (signed tag)" : " (unsigned tag: no signing key)"): \(done.release.url)"
         },
     ]
 }

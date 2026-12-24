@@ -169,9 +169,15 @@ final class MCPScopesTests: XCTestCase {
 
     #if canImport(Network)
     func testHTTPListenerReportsATakenPort() throws {
-        let port = UInt16.random(in: 40_000..<60_000)
-        let first = MCPHTTPListener(gateway: gateway(), port: port), second = MCPHTTPListener(gateway: gateway(), port: port)
-        try first.start(); defer { first.stop() }
+        // A random port can already be in use on this machine, so try a few.
+        var first: MCPHTTPListener?, port: UInt16 = 0
+        for _ in 0..<10 where first == nil {
+            port = .random(in: 40_000..<60_000)
+            let l = MCPHTTPListener(gateway: gateway(), port: port)
+            if (try? l.start()) != nil { first = l }
+        }
+        let held = try XCTUnwrap(first); defer { held.stop() }
+        let second = MCPHTTPListener(gateway: gateway(), port: port)
         XCTAssertThrowsError(try second.start())
     }
     #endif
