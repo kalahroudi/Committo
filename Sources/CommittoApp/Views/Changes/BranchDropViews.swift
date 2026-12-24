@@ -1,7 +1,7 @@
 import SwiftUI
 import CommittoCore
 
-/// A branch dropped onto another in Branches: the choices (merge, rebase) are shown before anything happens.
+/// A branch dropped onto another (a Branches row or a History label): the choices (merge, rebase) are shown before anything happens.
 struct BranchDropRequest: Identifiable {
     let id = UUID()
     let dragged: String, target: String

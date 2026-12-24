@@ -181,8 +181,10 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
         try await git(a)
     }
     public func checkout(_ ref: String) async throws { try await git(["switch", ref]) }
-    public func createBranch(_ name: String, from: String? = nil, checkout: Bool = true) async throws {
-        if checkout { try await git(["switch", "-c", name] + (from.map { [$0] } ?? [])) } else { try await git(["branch", name] + (from.map { [$0] } ?? [])) }
+    /// `track: false` keeps a branch started at a remote branch from tracking it.
+    public func createBranch(_ name: String, from: String? = nil, checkout: Bool = true, track: Bool = true) async throws {
+        let tail = (track ? [] : ["--no-track"]) + [name] + (from.map { [$0] } ?? [])
+        if checkout { try await git(["switch"] + (track ? [] : ["--no-track"]) + ["-c", name] + (from.map { [$0] } ?? [])) } else { try await git(["branch"] + tail) }
     }
     public func deleteBranch(_ name: String, force: Bool = false) async throws { try await git(["branch", force ? "-D" : "-d", name]) }
     public func renameBranch(_ name: String, to new: String) async throws { try await git(["branch", "-m", name, new]) }

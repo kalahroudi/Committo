@@ -57,6 +57,7 @@ struct MainWindow: View {
             if mode == .sync { SyncForkSheet() } else { ForkSheet(mode: mode) }
         }
         .sheet(isPresented: $model.showShortcuts) { ShortcutsSheet() }
+        .modifier(BranchPresentations(model: model))
         .background { PaneShortcuts(toggleSidebar: toggleSidebar) }
         .background { WindowTitle(title: model.current?.name ?? "Committo") }
     }
