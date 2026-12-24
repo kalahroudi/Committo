@@ -46,6 +46,8 @@ public struct AuditEntry: Codable, Equatable, Sendable, Identifiable {
     public let args: String
     public let result: String
     public let millis: Int
+    /// Transport the call came in on ("stdio" or "http"); nil in entries written before this existed.
+    public let via: String?
 }
 
 public final class AuditLog: Sendable {
@@ -81,9 +83,9 @@ public final class AuditLog: Sendable {
         return one.count > 240 ? String(one.prefix(240)) + "…" : one
     }
 
-    public func record(client: String, tool: String, tier: ActionTier?, outcome: AuditOutcome, args: JSONValue, result: String, millis: Int, now: Date = Date()) {
+    public func record(client: String, tool: String, tier: ActionTier?, outcome: AuditOutcome, args: JSONValue, result: String, millis: Int, now: Date = Date(), via: String? = nil) {
         let e = AuditEntry(id: UUID().uuidString, time: now, client: String(client.prefix(80)), tool: String(tool.prefix(80)), tier: tier, outcome: outcome,
-                           args: Self.redact(args), result: Self.summarize(result), millis: millis)
+                           args: Self.redact(args), result: Self.summarize(result), millis: millis, via: via)
         append(e)
     }
 

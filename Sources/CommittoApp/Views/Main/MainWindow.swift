@@ -441,6 +441,7 @@ struct CommandPalette: View {
             a.append(PaletteAction(title: "Apply stash “\(st.message)”", symbol: "tray.and.arrow.up", key: model.stashKey(st)) { $0.applyStash(st, pop: false) })
         }
         a += model.recents.map { s in PaletteAction(title: "Open \(s.repo.name)", symbol: "shippingbox") { m in Task { await m.open(s.repo.url) } } }
+        a += registryActions   // generated from ActionRegistry (SPEC §11.1); hand-built entries above win
         return q.isEmpty ? a : a.filter { $0.title.localizedCaseInsensitiveContains(q) || fuzzy(q, $0.title) }
     }
     func fuzzy(_ needle: String, _ hay: String) -> Bool {

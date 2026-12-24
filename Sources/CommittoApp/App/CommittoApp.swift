@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openNewWindow = { WindowManager.shared.openWindow($0) }
         model.closePopover = { [weak self] in self?.statusController?.close() }
         Task { await model.bootstrap() }
+        MCPHost.shared.start()
         let updates = UpdateModel.shared
         updates.activity = { await WindowManager.shared.updateActivity() }
         UpdateHub.shared.service = AppUpdateService()
