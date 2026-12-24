@@ -115,6 +115,10 @@ extension Actions {
             let pin = try await SecurityCageManager().install(sha: a.string("sha"))
             return "Installed \(pin.label) (sha256 \(pin.tarballSHA256.prefix(12))…)"
         },
+        Action("securitycage_rollback", "Roll back SecurityCage", "Switch back to the previously installed SecurityCage version.", tier: .write, repo: false, trace: .spec("SPEC §7.10")) { _ in
+            let sc = SecurityCageManager(); try sc.rollback()
+            return "Rolled back to \(sc.pin()?.label ?? "?")."
+        },
         Action("securitycage_scan", "SecurityCage scan", "Run SecurityCage's free offline plan on a repo or PR checkout. Pass `changed_files` to scope to a pull request. PR code is treated as untrusted by default.", tier: .read,
                params: [.strings("changed_files", "Paths changed by the PR"), .boolean("trust_repo_config", "Only for repos you own")], trace: .spec("SPEC §7.10")) { a in
             let res = try await SecurityCageManager().plan(repo: a.repo().url, changed: a.strings("changed_files"), untrusted: !a.bool("trust_repo_config"))

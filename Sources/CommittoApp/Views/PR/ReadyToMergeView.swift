@@ -6,6 +6,8 @@ struct ReadyToMergeCard: View {
     @Environment(AppModel.self) var model
     let pr: PullRequest, provider: HostingProvider, dive: PRDeepDive
     let review: String
+    var cageInstalled = false
+    var cage: SecurityCageResult?
 
     @State private var context: MergeContext?
     @State private var method: MergeMethod?
@@ -27,7 +29,8 @@ struct ReadyToMergeCard: View {
 
     var readiness: MergeReadiness? {
         context.map { MergeReadiness.evaluate(isDraft: pr.isDraft, checks: dive.checks, context: $0, findings: dive.findings,
-                                              local: .init(ciPassed: ciPassed, reviewVerdict: MergeReadiness.reviewVerdict(review), testPassed: test?.passed)) }
+                                              local: .init(ciPassed: ciPassed, reviewVerdict: MergeReadiness.reviewVerdict(review), testPassed: test?.passed,
+                                                           cageInstalled: cageInstalled, cageFindings: cage?.findings)) }
     }
 
     var body: some View {

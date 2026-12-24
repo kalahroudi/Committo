@@ -17,6 +17,7 @@ extension CommandPalette {
         }
         a += [
             .init(title: "New tag…", symbol: "tag", key: "tag") { $0.tagSheet = TagSheetRequest(mode: .create) },
+            .init(title: "Tags & releases…", symbol: "shippingbox") { $0.showReleases = true },
             .init(title: "Add remote…", symbol: "server.rack", key: "remote-add") { $0.remoteSheet = RemoteSheetRequest(remote: nil) },
         ]
         if model.detached == nil, !model.status.branch.isEmpty {

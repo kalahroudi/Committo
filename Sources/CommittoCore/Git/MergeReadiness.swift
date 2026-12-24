@@ -3,7 +3,7 @@ import Foundation
 /// The "Ready to merge?" card (SPEC §7.2): provider requirements plus Committo's own gates.
 public struct MergeReadiness: Equatable, Sendable {
     public enum State: Equatable, Sendable { case passed, failed, pending, notRun, info }
-    public enum Gate: String, Sendable { case mergeable, checks, approvals, signatures, rules, localCI, agentReview, agentTest, security }
+    public enum Gate: String, Sendable { case mergeable, checks, approvals, signatures, rules, localCI, agentReview, agentTest, security, securityCage }
     public struct Item: Equatable, Sendable, Identifiable {
         public var id: Gate { gate }
         public let gate: Gate, title: String, detail: String, state: State
@@ -24,7 +24,13 @@ public struct MergeReadiness: Equatable, Sendable {
         public var ciPassed: Bool?
         public var reviewVerdict: String?
         public var testPassed: Bool?
-        public init(ciPassed: Bool? = nil, reviewVerdict: String? = nil, testPassed: Bool? = nil) { self.ciPassed = ciPassed; self.reviewVerdict = reviewVerdict; self.testPassed = testPassed }
+        /// SecurityCage findings; the gate shows only when it is installed.
+        public var cageInstalled: Bool
+        public var cageFindings: [Finding]?
+        public init(ciPassed: Bool? = nil, reviewVerdict: String? = nil, testPassed: Bool? = nil, cageInstalled: Bool = false, cageFindings: [Finding]? = nil) {
+            self.ciPassed = ciPassed; self.reviewVerdict = reviewVerdict; self.testPassed = testPassed
+            self.cageInstalled = cageInstalled; self.cageFindings = cageFindings
+        }
     }
 
     /// The last APPROVE / REQUEST_CHANGES / COMMENT named in an agent review.
@@ -71,6 +77,12 @@ public struct MergeReadiness: Equatable, Sendable {
         add(.agentTest, "Agent test", local.testPassed.map { $0 ? "The agent's tests passed." : "The agent's tests failed." } ?? "Not run.", state(local.testPassed))
         let high = findings.filter { $0.severity >= .high }.count
         add(.security, "Security scan", high == 0 ? "No high findings in added lines." : "\(high) high or critical finding\(high == 1 ? "" : "s").", high == 0 ? .passed : .failed)
+        if local.cageInstalled {
+            if let cage = local.cageFindings {
+                let n = cage.filter { $0.severity >= .high }.count
+                add(.securityCage, "SecurityCage", n > 0 ? "\(n) high or critical item\(n == 1 ? "" : "s")." : cage.isEmpty ? "No items." : "\(cage.count) lower item\(cage.count == 1 ? "" : "s").", n > 0 ? .failed : .passed)
+            } else { add(.securityCage, "SecurityCage", "Not scanned yet.", .notRun) }
+        }
         return out
     }
     static func state(_ b: Bool?) -> State { b.map { $0 ? .passed : .failed } ?? .notRun }

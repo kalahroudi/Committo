@@ -283,6 +283,18 @@ public final class SecurityCageManager: Sendable {
         return Self.parse(j, outDir: out.path)
     }
 
+    /// Scans a pull request in a throwaway checkout of its head. PR code is always untrusted (SPEC §7.10).
+    public func scanPullRequest(in repository: GitRepository, number: Int, headRef: String, sha: String, kind: ProviderKind, changed: [String]) async throws -> SecurityCageResult {
+        guard pin() != nil else { throw SecurityCageError.unavailable("SecurityCage is not installed") }
+        try await repository.fetchPullRequestHead(number: number, headRef: headRef, sha: sha, kind: kind)
+        let dir = try await repository.scratchWorktree(at: sha)
+        do {
+            let result = try await plan(repo: dir, changed: changed, untrusted: true)
+            await repository.removeScratchWorktree(dir)
+            return result
+        } catch { await repository.removeScratchWorktree(dir); throw error }
+    }
+
     static func parse(_ j: JSONValue, outDir: String) -> SecurityCageResult {
         func sev(_ s: String?) -> Severity { switch s { case "critical": .critical; case "high": .high; case "medium": .medium; case "low": .low; default: .info } }
         var findings: [Finding] = []
