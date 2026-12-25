@@ -69,7 +69,8 @@ final class PullRequestDraftTests: XCTestCase {
     func testMergeMethodsPerProvider() {
         XCTAssertEqual(MergeMethod.supported(by: .github), [.merge, .squash, .rebase])
         XCTAssertEqual(MergeMethod.supported(by: .gitlab), [.merge, .squash])
-        XCTAssertTrue(MergeMethod.supported(by: .bitbucket).isEmpty)
+        XCTAssertEqual(MergeMethod.supported(by: .bitbucket), [.merge, .squash, .rebase])
+        XCTAssertTrue(MergeMethod.supported(by: .azureDevOps).isEmpty)
     }
 
     func testProviderRequests() {

@@ -5,7 +5,7 @@ public enum MergeMethod: String, CaseIterable, Sendable {
 
     public static func supported(by kind: ProviderKind) -> [MergeMethod] {
         switch kind {
-        case .github, .gitea: return MergeMethod.allCases
+        case .github, .gitea, .bitbucket: return MergeMethod.allCases
         case .gitlab: return [.merge, .squash]
         default: return []
         }

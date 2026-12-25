@@ -87,8 +87,9 @@ final class IssuesReviewsTests: XCTestCase {
         XCTAssertEqual(ReviewVerdict.allCases.filter { $0.isSupported(by: gl.capabilities) }, [.approve, .comment])
         XCTAssertEqual(ReviewVerdict.allCases.filter { $0.isSupported(by: bb.capabilities) }, [.comment])
         XCTAssertTrue(gh.capabilities.contains(.issues) && gl.capabilities.contains(.issues))
-        XCTAssertFalse(bb.capabilities.contains(.issues) || bb.capabilities.contains(.merge) || bb.capabilities.contains(.createPullRequest) || bb.capabilities.contains(.inlineComments))
-        XCTAssertTrue(MergeMethod.supported(by: .bitbucket).isEmpty)
+        XCTAssertFalse(bb.capabilities.contains(.issues) || bb.capabilities.contains(.createPullRequest) || bb.capabilities.contains(.inlineComments))
+        XCTAssertTrue(bb.capabilities.contains(.merge))
+        XCTAssertEqual(MergeMethod.supported(by: .bitbucket), MergeMethod.allCases)
     }
 
     // MARK: GitHub contract
@@ -266,7 +267,6 @@ final class IssuesReviewsTests: XCTestCase {
     func testBitbucketRefusesWhatItDoesNotOfferWithoutCallingTheNetwork() async {
         let bb = BitbucketProvider(username: "me", token: "t")
         do { _ = try await bb.issues(repo: "w/r", filter: IssueFilter()); XCTFail() } catch { XCTAssertTrue("\(error.localizedDescription)".contains("Bitbucket")) }
-        do { try await bb.merge(repo: "w/r", number: 1, method: "merge"); XCTFail() } catch {}
         do { try await bb.submitReview(repo: "w/r", number: 1, verdict: .approve, body: ""); XCTFail() } catch {}
         do { try await bb.addReviewComment(repo: "w/r", number: 1, path: "a", line: 1, body: "x", commitSHA: "s"); XCTFail() } catch {}
         XCTAssertTrue(server.requests.isEmpty)

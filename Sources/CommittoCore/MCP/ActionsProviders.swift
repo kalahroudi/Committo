@@ -9,6 +9,19 @@ extension Actions {
             let prs = try await p.pullRequests(repo: slug, state: a.string("state") ?? "open")
             return Fmt.lines(prs.prefix(50).map { "#\($0.number) \($0.title) — \($0.headRef) → \($0.baseRef) by @\($0.author)" }, empty: "No pull requests.")
         },
+        Action("pr_checkout", "Check out a pull request", "Check a pull request out on branch pr/<number> in its own worktree. Works offline once synced.", tier: .write,
+               params: [.integer("number", "Pull request number", required: true, range: 1...10_000_000)], trace: .spec("SPEC §7.1")) { a in
+            let repo = try a.repo()
+            let n = a.int("number") ?? 0
+            var stale = false
+            if let (p, slug) = await RemoteContext.resolve(repo) {
+                do { try await repo.syncPullRequest(try await p.pullRequest(repo: slug, number: n), kind: p.kind) }
+                catch { if await repo.syncedPullRequestHead(n) == nil { throw error }; stale = true }
+            }
+            let c = try await repo.checkOutPullRequest(n)
+            let note = c.outcome == .keptLocalWork ? " The branch holds local work, so it was not moved." : ""
+            return "\(c.branch) at \(c.path.path).\(note)" + (stale ? " Could not sync; this is the last synced copy." : "")
+        },
         Action("pr_merge", "Merge a pull request", "Merge a pull request on the provider. Cannot be undone from Committo.", tier: .destructive,
                params: [.integer("number", "Pull request number", required: true, range: 1...10_000_000), .string("method", "Merge method (default merge)", choices: MergeMethod.allCases.map(\.rawValue))],
                trace: .spec("SPEC §7.6")) { a in
