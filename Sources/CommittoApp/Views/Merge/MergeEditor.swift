@@ -325,6 +325,8 @@ struct MergeEditorSheet: View {
             MergeIcon(symbol: "sparkles", help: model.agent.map { "Suggest a resolution with \($0.displayName)" } ?? "No AI agent is available (Settings → Agents)",
                       enabled: model.agent != nil, small: true) { askAI(h) }
         }
+        AskAIButton(context: { doc.map { MergeAssist.prompt(path: path, hunk: h, in: $0, sides: sides) } ?? "" },
+                    help: "Explain this conflict or ask about it", small: true)
         if let prev = beforeAI[h.id] {
             MergeIcon(symbol: "arrow.uturn.backward", help: "Undo the applied suggestion", small: true) { docs[path]?.choose(prev, hunk: h.id); beforeAI[h.id] = nil }
         }

@@ -60,6 +60,21 @@ final class PullRequestCheckoutTests: XCTestCase {
         XCTAssertEqual(again.outcome, .current)
     }
 
+    func testMergeGraphPreviewsEachMethodAgainstTheBase() async throws {
+        let pr = try await publish("v1\n")
+        try await repo.syncPullRequest(pr, kind: .github)
+        try await commit("c.txt", "x\n", "base moves")
+        try await g(["push", "-q", "origin", "main"])
+        let merge = try await repo.previewPullRequestMerge(pr, method: .merge)
+        let tip = try await repo.git(["rev-parse", "origin/main"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(merge.head, tip)
+        XCTAssertEqual(merge.behindCount, 1); XCTAssertEqual(merge.aheadCount, 1); XCTAssertTrue(merge.canRun)
+        let squash = try await repo.previewPullRequestMerge(pr, method: .squash)
+        XCTAssertEqual(squash.mode, .squash); XCTAssertTrue(squash.conflicts.isEmpty)
+        let rebase = try await repo.previewPullRequestMerge(pr, method: .rebase)
+        XCTAssertEqual(rebase.ours.map(\.subject), ["change"]); XCTAssertEqual(rebase.theirs.map(\.subject), ["base moves"])
+    }
+
     func testCleanCheckoutFollowsNewCommits() async throws {
         try await repo.syncPullRequest(try await publish("v1\n"), kind: .github)
         _ = try await repo.checkOutPullRequest(1)

@@ -237,24 +237,30 @@ struct DiffView: View {
     /// Changed lines ticked for line-level staging, by `DiffLine.id` (unique within one file's diff).
     @State private var selection = Set<Int>()
     @State private var discardHunk: DiffHunk?
+    @AppStorage(DiffSettings.ignoreWhitespace) private var ignoreWhitespace = false
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
+        let shown = ignoreWhitespace ? diff.ignoringWhitespace() : diff
+        let decoration = DiffDecoration(shown)
+        return ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: 14, pinnedViews: []) {
                 HStack { Text(diff.path).font(.system(.headline, design: .monospaced)); Spacer()
                     Text("+\(diff.additions)").foregroundStyle(.green); Text("−\(diff.deletions)").foregroundStyle(.red)
                     ExternalDiffButton(diff: diff, place: imagePlace)
-                    if !diff.hunks.isEmpty { DiffLayoutToggle() } }
+                    if !diff.hunks.isEmpty { AskAIButton(context: { DiffAssist.text(of: diff) }); DiffLayoutToggle() } }
                 if diff.isImage, let imagePlace { ImageDiffView(diff: diff, place: imagePlace) }
                 else if diff.isBinary { Text("Binary file").foregroundStyle(.secondary) }
                 if diff.isTruncated { Label("Large diff: showing the first \(FileDiff.maxLinesPerFile) lines", systemImage: "scissors").font(.caption).foregroundStyle(.orange) }
-                if layout == .sideBySide && !diff.hunks.isEmpty {
-                    if diff.hunks.contains(where: { !$0.patch.isEmpty }) {
+                if ignoreWhitespace && !diff.hunks.isEmpty {
+                    Label(shown.hunks.isEmpty ? "Only whitespace changed." : "Whitespace changes are hidden, so staging is off.", systemImage: "paragraphsign").font(.caption).foregroundStyle(.secondary)
+                }
+                if layout == .sideBySide && !shown.hunks.isEmpty {
+                    if shown.hunks.contains(where: { !$0.patch.isEmpty }) {
                         Label("Switch to the unified layout to stage single lines or hunks.", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
                     }
-                    SideBySideDiffBody(diff: diff)
+                    SideBySideDiffBody(diff: shown)
                 } else {
-                    ForEach(diff.hunks) { h in hunkView(h) }
+                    ForEach(shown.hunks) { h in hunkView(h, decoration) }
                 }
             }.padding(16).frame(minWidth: 600, alignment: .leading)
         }
@@ -264,7 +270,7 @@ struct DiffView: View {
         } message: { Text("This changes the file on disk and cannot be undone from Committo.") }
     }
 
-    @ViewBuilder func hunkView(_ h: DiffHunk) -> some View {
+    @ViewBuilder func hunkView(_ h: DiffHunk, _ decoration: DiffDecoration) -> some View {
         let selectable = !h.patch.isEmpty
         let count = selectedCount(h)
         VStack(alignment: .leading, spacing: 0) {
@@ -293,9 +299,9 @@ struct DiffView: View {
                     }
                     Text(l.oldLine.map(String.init) ?? "").frame(width: 38, alignment: .trailing).foregroundStyle(.tertiary)
                     Text(l.newLine.map(String.init) ?? "").frame(width: 38, alignment: .trailing).foregroundStyle(.tertiary)
-                    Text(prefix(l.kind) + l.text).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(AttributedString(prefix(l.kind)) + decoration.text(l)).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading)
                 }.font(.system(size: 12, design: .monospaced))
-                .background(selection.contains(l.id) ? Theme.accent.opacity(0.22) : bg(l.kind))
+                .background(selection.contains(l.id) ? Theme.accent.opacity(0.22) : decoration.background(l))
                 .contentShape(Rectangle())
                 .onTapGesture { if selectable && changed { toggle(l.id) } }
             }
@@ -310,7 +316,6 @@ struct DiffView: View {
     func selectAll(_ h: DiffHunk) { selection.formUnion(ids(h)) }
     func clear(_ h: DiffHunk) { selection.subtract(ids(h)) }
     func prefix(_ k: DiffLine.Kind) -> String { k == .added ? "+" : k == .removed ? "-" : " " }
-    func bg(_ k: DiffLine.Kind) -> Color { k == .added ? .green.opacity(0.14) : k == .removed ? .red.opacity(0.14) : .clear }
 
     func run(_ h: DiffHunk, _ action: Action) {
         let chosen = Set(ids(h)).intersection(selection), file = diff
