@@ -430,6 +430,20 @@ struct GraphSketch {
     }
 }
 
+extension GraphSketch {
+    /// "Rebase and merge" on a provider: the base moves forward over copies of the pull request's commits.
+    /// The preview was computed the other way round (head rebased onto base), so `ours` is the pull request.
+    static func providerRebase(_ p: IntegrationPreview, base: String, head: String) -> GraphSketch {
+        var g = GraphSketch()
+        let root = g.add(Node(col: 0, lane: 0, style: .normal, help: "Common ancestor"))
+        let t = g.run(p.theirs, total: p.behindCount, from: root, lane: 0, startCol: 1, style: .normal)
+        let old = g.run(p.ours, total: p.aheadCount, from: root, lane: 1, startCol: 1, style: .faded)
+        let new = g.run(p.ours, total: p.aheadCount, from: t.last, lane: 0, startCol: t.col, style: .new, label: { _ in "′" })
+        g.tips = [(new.last, base), (old.last, head)]
+        return g
+    }
+}
+
 struct MiniGraph: View {
     let sketch: GraphSketch
     let step: CGFloat = 30, laneGap: CGFloat = 32, r: CGFloat = 6

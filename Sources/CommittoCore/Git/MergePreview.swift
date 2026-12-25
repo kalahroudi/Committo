@@ -158,10 +158,12 @@ extension GitRepository {
 
     /// The full preview for the merge sheet: integrating `ref` into the current branch with `mode`
     /// (for `.rebase`: rebasing the current branch onto `ref`).
-    public func previewIntegration(_ ref: String, mode: MergeMode) async throws -> IntegrationPreview {
-        let head = try await git(["rev-parse", "HEAD^{commit}"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    /// `into` previews bringing `ref` into another revision than the current one (a pull request's base).
+    public func previewIntegration(_ ref: String, mode: MergeMode, into: String? = nil) async throws -> IntegrationPreview {
+        let head = try await git(["rev-parse", "--verify", "\(into ?? "HEAD")^{commit}"]).trimmingCharacters(in: .whitespacesAndNewlines)
         let src = try await git(["rev-parse", "--verify", "\(ref)^{commit}"]).trimmingCharacters(in: .whitespacesAndNewlines)
-        let target = (try? await currentBranch()) ?? "HEAD"
+        var target = into ?? "HEAD"
+        if into == nil, let current = try? await currentBranch() { target = current }
         let base = (try? await git(["merge-base", head, src]))?.trimmingCharacters(in: .whitespacesAndNewlines)
         let counts = try await git(["rev-list", "--count", "--left-right", "\(head)...\(src)"]).split(whereSeparator: { $0 == "\t" || $0.isWhitespace })
         let ahead = counts.first.flatMap { Int($0) } ?? 0, behind = counts.dropFirst().first.flatMap { Int($0) } ?? 0

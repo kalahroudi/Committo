@@ -70,6 +70,17 @@ extension GitRepository {
         return PullRequestCheckout(path: path, branch: branch, outcome: outcome)
     }
 
+    /// How `method` would land the synced pull request on its base, for the graph in the merge card.
+    /// Merge and squash bring the head into the base; rebase replays the head's commits on the base.
+    public func previewPullRequestMerge(_ pr: PullRequest, method: MergeMethod, remote: String = "origin") async throws -> IntegrationPreview {
+        guard let head = await syncedPullRequestHead(pr.number) else { throw PullRequestNotSynced(number: pr.number) }
+        var base: String?
+        for candidate in ["refs/remotes/\(remote)/\(pr.baseRef)", "refs/heads/\(pr.baseRef)"] where base == nil { base = await revision(candidate) }
+        guard let base else { throw ProviderError(message: "The base branch “\(pr.baseRef)” isn't available locally.") }
+        if method == .rebase { return try await previewIntegration(base, mode: .rebase, into: head) }
+        return try await previewIntegration(head, mode: method == .squash ? .squash : .mergeCommit, into: base)
+    }
+
     /// The files of a synced pull request worked out from git alone, for when the provider can't be reached.
     public func pullRequestFiles(_ pr: PullRequest, remote: String = "origin") async throws -> [PRFile] {
         guard let head = await syncedPullRequestHead(pr.number) else { throw PullRequestNotSynced(number: pr.number) }

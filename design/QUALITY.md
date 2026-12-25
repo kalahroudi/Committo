@@ -4,7 +4,7 @@
 
 ## Where we are today
 
-- 613 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. One network test is opt-in.
+- 619 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. One network test is opt-in.
 - `committo-engine` (Rust) has `cargo test`, clippy and fmt in CI.
 - The app is built, bundled and used daily. UI behaviour is checked by hand; there are no automated UI tests yet.
 - Every git operation's status (App / Engine / Mock) is in `GIT-OPERATIONS.md`. `CatalogTests` adds a real-git test per catalog row that had none.

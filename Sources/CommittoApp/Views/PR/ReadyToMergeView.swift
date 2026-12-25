@@ -19,6 +19,7 @@ struct ReadyToMergeCard: View {
     @State private var ciPassed: Bool?
     @State private var ciLog = ""
     @State private var ciTask: Task<Void, Never>?
+    @State private var graph: (method: MergeMethod, preview: IntegrationPreview)?
     @State private var test: AgentTestResult?
     @State private var testStatus = ""
     @State private var testTask: Task<Void, Never>?
@@ -49,6 +50,7 @@ struct ReadyToMergeCard: View {
             }
         }
         .task { await load() }
+        .task(id: method) { await loadGraph() }
         .onDisappear {
             ciTask?.cancel(); testTask?.cancel()
             if let test, !testsAdded { discard(test) }
@@ -113,6 +115,7 @@ struct ReadyToMergeCard: View {
             .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.option])
         }
         ForEach(c.rules.notes, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+        if let p = graph, p.method == method { mergeGraph(p.preview, p.method) }
         HStack {
             Button(done ?? (merging ? "Merging…" : auto ? "Merge when checks pass" : "Merge")) { merge() }
                 .buttonStyle(.borderedProminent).tint(Theme.accent)
@@ -120,6 +123,27 @@ struct ReadyToMergeCard: View {
                 .help(testsAdded ? "The branch changed; reload the pull request first" : "Merge on \(provider.kind.displayName)")
             if c.rules.autoMergeAllowed { Toggle("Auto-merge when requirements are met", isOn: $auto).toggleStyle(.checkbox) }
         }
+    }
+
+    func mergeGraph(_ p: IntegrationPreview, _ m: MergeMethod) -> some View {
+        let base = pr.baseRef, head = pr.headRef
+        let before = m == .rebase ? GraphSketch.before(p, current: head, source: base) : GraphSketch.before(p, current: base, source: head)
+        let after = m == .rebase ? GraphSketch.providerRebase(p, base: base, head: head) : GraphSketch.after(p, current: base, source: head)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading) { Text("Now").font(.caption.weight(.semibold)); ScrollView(.horizontal) { MiniGraph(sketch: before).frame(width: 260, alignment: .leading) } }
+                VStack(alignment: .leading) { Text("After").font(.caption.weight(.semibold)); ScrollView(.horizontal) { MiniGraph(sketch: after).frame(width: 260, alignment: .leading) } }
+            }
+            if !p.conflicts.isEmpty { Label("Conflicts in \(p.conflicts.map(\.path).prefix(3).joined(separator: ", "))", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
+        }
+    }
+
+    /// Computed from the local copy; no graph is shown when the commits aren't available.
+    func loadGraph() async {
+        graph = nil
+        guard let method, let repo = model.current else { return }
+        if await repo.syncedPullRequestHead(pr.number) == nil { try? await repo.syncPullRequest(pr, kind: provider.kind) }
+        if let p = try? await repo.previewPullRequestMerge(pr, method: method), !Task.isCancelled { graph = (method, p) }
     }
 
     func symbol(_ s: MergeReadiness.State) -> String {

@@ -368,6 +368,7 @@ struct FileDiffBody: View {
 
     var body: some View {
         let all = rows
+        let decoration = DiffDecoration(diff)
         VStack(alignment: .leading, spacing: 0) {
             if diff.isBinary { Text("Binary file").font(.caption).foregroundStyle(.secondary).padding(6) }
             else if diff.hunks.isEmpty { Text("Renamed without content changes").font(.caption).foregroundStyle(.secondary).padding(6) }
@@ -380,11 +381,11 @@ struct FileDiffBody: View {
                     HStack(spacing: 0) {
                         Text(l.oldLine.map(String.init) ?? "").frame(width: 40, alignment: .trailing)
                         Text(l.newLine.map(String.init) ?? "").frame(width: 40, alignment: .trailing)
-                        Text((l.kind == .added ? " +" : l.kind == .removed ? " -" : "  ") + l.text).foregroundStyle(.primary).lineLimit(1)
+                        Text(AttributedString(l.kind == .added ? " +" : l.kind == .removed ? " -" : "  ") + decoration.text(l)).foregroundStyle(.primary).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .font(.system(size: 11, design: .monospaced)).foregroundStyle(.tertiary)
-                    .background(l.kind == .added ? Theme.added.opacity(0.14) : l.kind == .removed ? Theme.removed.opacity(0.14) : .clear)
+                    .background(decoration.background(l))
                 }
             }
             if all.count > Self.maxLines || diff.isTruncated {
