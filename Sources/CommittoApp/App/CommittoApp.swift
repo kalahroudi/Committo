@@ -27,6 +27,7 @@ struct CommittoApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var statusController: StatusItemController?
+    private let memoryPressure = MemoryPressureMonitor()
     var windowController: MainWindowController? { WindowManager.shared.main }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -36,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openMainWindow = { [weak self] in self?.windowController?.show() }
         model.openNewWindow = { WindowManager.shared.openWindow($0) }
         model.closePopover = { [weak self] in self?.statusController?.close() }
+        memoryPressure.start()
         Task { await model.bootstrap() }
         MCPHost.shared.start()
         let updates = UpdateModel.shared

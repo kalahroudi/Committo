@@ -70,6 +70,11 @@ struct FileHistorySheet: View {
         .frame(minWidth: 820, idealWidth: 1040, minHeight: 540, idealHeight: 720)
         .task(id: target.path) { await loadHistory() }
         .task(id: tab == .blame ? blameKey : nil) { if tab == .blame { await loadBlame() } }
+        // Memory pressure: keep only what is on screen. Expanding a row or opening Blame reads it again.
+        .onChange(of: model.memoryPressureCount) {
+            if tab == .history { diffs = diffs.filter { expanded.contains($0.key) }; blame = nil }
+            else { diffs = [:] }
+        }
     }
 
     var header: some View {

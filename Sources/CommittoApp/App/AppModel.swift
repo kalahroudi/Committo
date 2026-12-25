@@ -46,6 +46,8 @@ final class AppModel {
     var lastFetch: Date?
     /// Bumped after every status read, so views showing a diff can reload even when the file list looks the same.
     var statusVersion = 0
+    /// Bumped on memory pressure, so views holding their own caches (file history) can drop them.
+    var memoryPressureCount = 0
     var showPalette = false
     var showClone = false
     /// New repository wizard (SPEC §6).
@@ -262,6 +264,15 @@ final class AppModel {
         guard current?.url == r.url else { return }
         lens = scanned
         await loadSignatures(r)
+    }
+
+    /// Drops what can be read again. User state (selections, drafts, merge choices, console output) stays.
+    func releaseMemory() {
+        history.releaseMemory()
+        // Keep the newest commits' badges, which `loadSignatures` would ask for at once; other rows lose theirs.
+        let shown = Set(history.rows.prefix(100).map(\.commit.hash))
+        signatures = signatures.filter { shown.contains($0.key) }
+        memoryPressureCount &+= 1
     }
 
     func loadSignatures(_ r: GitRepository) async {

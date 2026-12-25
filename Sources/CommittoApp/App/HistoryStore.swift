@@ -31,6 +31,10 @@ final class HistoryStore {
     private var pager = HistoryPager(filter: HistoryFilter())
     private var generation = 0
     private var task: Task<Void, Never>?
+    /// The row that last scrolled into view and the selected commits, as the History pane reports them;
+    /// `releaseMemory` keeps everything up to them.
+    @ObservationIgnored var lastShown: GraphRow.ID?
+    @ObservationIgnored var pinned: Set<String> = []
 
     /// New repository: drop rows and start from the filter last used there.
     func reset(for repo: GitRepository?) {
@@ -40,6 +44,7 @@ final class HistoryStore {
         restored &+= 1
         pager = HistoryPager(filter: filter)
         rows = []; maxLanes = 1; isEnd = true; error = nil
+        lastShown = nil; pinned = []
         loadingFirst = repo != nil
     }
 
@@ -109,6 +114,16 @@ final class HistoryStore {
         }
         task = t
         await t.value
+    }
+
+    /// Memory pressure: drops the pages below what the user is looking at. Scrolling down loads them again.
+    func releaseMemory() {
+        // A first page on its way replaces the rows anyway.
+        guard !loadingFirst,
+              let trimmed = HistoryPager.trim(rows, filter: filter, page: Self.pageSize, anchor: lastShown, pinned: pinned) else { return }
+        _ = begin()
+        rows = trimmed.rows; pager = trimmed.pager; isEnd = false
+        maxLanes = rows.reduce(1) { max($0, $1.laneCount) }
     }
 
     private func begin() -> Int {
