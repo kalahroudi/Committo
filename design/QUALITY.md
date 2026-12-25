@@ -4,7 +4,7 @@
 
 ## Where we are today
 
-- 619 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. One network test is opt-in.
+- 622 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. One network test is opt-in.
 - `committo-engine` (Rust) has `cargo test`, clippy and fmt in CI.
 - The app is built, bundled and used daily. UI behaviour is checked by hand; there are no automated UI tests yet.
 - Every git operation's status (App / Engine / Mock) is in `GIT-OPERATIONS.md`. `CatalogTests` adds a real-git test per catalog row that had none.
@@ -63,7 +63,7 @@ Traceability: every row of `GIT-OPERATIONS.md` carries a test id, and a test fai
 
 **Budgets** (also in spec §16): idle under 150 MB; 100k-commit repo under 300 MB peak; child processes back to baseline after each operation.
 
-**Memory pressure.** On a system memory-pressure signal the app drops graph, diff and provider caches and keeps working. A test simulates the signal.
+**Memory pressure.** On a system memory-pressure signal (warning or critical) the app drops graph, diff and provider caches and keeps working: history pages below the row last shown and any selected commit (never fewer than the first page), commit signatures past the newest 100, file-history diffs and blame that are off screen, the popover's counter cache (re-read from disk) and cached provider responses. What is on screen, selections, drafts, merge-editor choices and console and CI output stay. `MemoryPressureTests` simulates the signal; a debug build also responds to `kill -USR2 <pid>`.
 
 **Failure injection.** Git killed mid-operation, disk full, permission denied, repo corruption (`fsck`), network drop, a worktree deleted underneath us. Operations either finish atomically or leave a recoverable snapshot, and the UI never blocks forever (every call has a timeout).
 

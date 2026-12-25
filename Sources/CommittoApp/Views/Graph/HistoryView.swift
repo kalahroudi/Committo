@@ -33,6 +33,8 @@ struct HistoryView: View {
     }
 
     var history: HistoryStore { model.history }
+    /// Selected commits, which a memory-pressure trim of the list must keep.
+    var pinnedHashes: Set<String> { Set(picked.hashes + (selected.map { [$0.id] } ?? [])) }
     var draft: HistoryFilter { HistoryFilter(scope: scope, search: search, author: author, path: path, content: content, contentMode: contentMode) }
     var laneWidth: CGFloat { CGFloat(min(max(history.maxLanes, 1), 12)) * 16 + 12 }
 
@@ -56,6 +58,8 @@ struct HistoryView: View {
         }
         .onChange(of: model.current?.url) { selected = nil; picked.clear() }
         .onChange(of: history.restored) { syncFromStore() }
+        .onChange(of: pinnedHashes, initial: true) { _, p in history.pinned = p }
+        .onDisappear { history.pinned = []; history.lastShown = nil }
         .task(id: history.rows.first?.id) { if let r = model.current { await model.loadSignatures(r) } }
         .onAppear { showFilters = !author.isEmpty || !path.isEmpty || !content.isEmpty }
         .sheet(item: $namePrompt) { t in
@@ -175,7 +179,7 @@ struct HistoryView: View {
                         }
                         .contentShape(Rectangle()).onTapGesture { picked.click(row.commit.hash, in: rows.map(\.commit.hash)); selected = row }
                         .contextMenu { menu(row.commit) }
-                        .onAppear { if row.id == trigger { history.loadMore() } }
+                        .onAppear { history.lastShown = row.id; if row.id == trigger { history.loadMore() } }
                     }
                     if !history.isEnd {
                         HStack(spacing: 8) {

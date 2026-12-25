@@ -55,12 +55,22 @@ extension GitLabProvider: RepoCounting {
 public actor RepoCounterCache {
     public static let shared = RepoCounterCache()
     private let file: URL
-    private var values: [String: RepoCounts]
+    /// Nil after `purge`; read from disk again on the next use.
+    private var loaded: [String: RepoCounts]?
+    private var values: [String: RepoCounts] {
+        get {
+            if let loaded { return loaded }
+            let read = Self.load(file)
+            loaded = read
+            return read
+        }
+        set { loaded = newValue }
+    }
     private var inFlight: [String: Task<RepoCounts?, Never>] = [:]
 
     public init(file: URL = RepoStore.supportDirectory.appendingPathComponent("counters.json")) {
         self.file = file
-        values = Self.load(file)
+        loaded = Self.load(file)
     }
     /// What is on disk, for readers outside the actor (MCP `repo_list`).
     public static func load(_ file: URL = RepoStore.supportDirectory.appendingPathComponent("counters.json")) -> [String: RepoCounts] {
@@ -68,6 +78,9 @@ public actor RepoCounterCache {
     }
 
     public func cached() -> [String: RepoCounts] { values }
+    /// Drops the in-memory copy (memory pressure); what was fetched stays on disk.
+    public func purge() { loaded = nil }
+    var isLoaded: Bool { loaded != nil }
 
     /// The value for `key`, fetched again only when older than `maxAge`. Concurrent calls share one fetch.
     public func refresh(_ key: String, maxAge: TimeInterval, fetch: @escaping @Sendable () async -> RepoCounts?) async -> RepoCounts? {

@@ -144,6 +144,25 @@ public struct HistoryPager: Sendable {
         let fresh = admit(page)
         return Self.rows(fresh, filter: filter, layout: &layout)
     }
+
+    /// Gives back the loaded pages nobody is looking at (memory pressure). Keeps the first `page` rows, and further
+    /// down as far as the `anchor` row (the last one shown, plus half a page) and every `pinned` (selected) commit,
+    /// with a pager that continues from there, so the list never goes blank and `loadMore` brings the rest back.
+    /// Nil when nothing can be dropped, including a search naming a hash (its extra first row shifts the paging).
+    public static func trim(_ rows: [GraphRow], filter: HistoryFilter, page: Int = 400, anchor: String? = nil,
+                            pinned: Set<String> = []) -> (rows: [GraphRow], pager: HistoryPager)? {
+        guard filter.hashCandidate == nil, rows.count > page else { return nil }
+        var keep = page
+        for (i, row) in rows.enumerated() {
+            if row.id == anchor { keep = max(keep, i + 1 + page / 2) }
+            if pinned.contains(row.id) { keep = max(keep, i + 1) }
+        }
+        guard keep < rows.count else { return nil }
+        var pager = HistoryPager(filter: filter)
+        // A new array and new layout state, so the dropped pages are really freed.
+        let kept = pager.append(HistoryPage(commits: rows.prefix(keep).map(\.commit), nextSkip: keep, isEnd: false))
+        return (kept, pager)
+    }
 }
 
 extension GitRepository {
