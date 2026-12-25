@@ -18,7 +18,7 @@ public enum RemoteContext {
             let r = remote.dropFirst(4).split(separator: ":", maxSplits: 1)
             guard r.count == 2 else { return nil }
             host = String(r[0]); path = String(r[1])
-        } else if let u = URL(string: remote), let h = u.host { host = h; path = String(u.path.dropFirst()) } else { return nil }
+        } else if let u = URL(string: remote), let h = u.host { host = u.scheme?.hasPrefix("http") == true ? u.port.map { "\(h):\($0)" } ?? h : h; path = String(u.path.dropFirst()) } else { return nil }
         if path.hasSuffix(".git") { path.removeLast(4) }
         let kind: ProviderKind = host.contains("github") ? .github : host.contains("gitlab") ? .gitlab : host.contains("bitbucket") ? .bitbucket
             : host.contains("azure") || host.contains("visualstudio") ? .azureDevOps : .gitea

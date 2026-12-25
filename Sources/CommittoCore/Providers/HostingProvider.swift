@@ -8,12 +8,12 @@ public struct RemoteRepo: Identifiable, Hashable, Sendable {
     public let fullName: String, cloneURL: String, htmlURL: String, description: String?, isPrivate: Bool, updatedAt: Date, language: String?, stars: Int
 }
 public struct CheckRun: Hashable, Sendable { public let name: String; public let status: String; public let conclusion: String? ; public let url: String? }
-public struct PullRequest: Identifiable, Hashable, Sendable {
+public struct PullRequest: Identifiable, Hashable, Codable, Sendable {
     public var id: String { "\(repo)#\(number)" }
     public let repo: String, number: Int, title: String, body: String, author: String, headRef: String, baseRef: String, headSHA: String
     public let url: String, isDraft: Bool, updatedAt: Date, additions: Int, deletions: Int, changedFiles: Int, comments: Int, state: String
 }
-public struct PRFile: Identifiable, Hashable, Sendable { public var id: String { filename }; public let filename: String, status: String, additions: Int, deletions: Int, patch: String? }
+public struct PRFile: Identifiable, Hashable, Codable, Sendable { public var id: String { filename }; public let filename: String, status: String, additions: Int, deletions: Int, patch: String? }
 
 public protocol HostingProvider: Sendable {
     var kind: ProviderKind { get }
@@ -153,7 +153,8 @@ public enum Providers {
         case .github: GitHubProvider(host: account.host, token: token)
         case .gitlab: GitLabProvider(host: account.host, token: token)
         case .bitbucket: BitbucketProvider(host: account.host, username: account.username, token: token)
-        default: nil   // Azure DevOps / Gitea: auth + clone supported; PR API on the roadmap
+        case .gitea: GiteaProvider(host: account.host, token: token)
+        case .azureDevOps: nil   // auth + clone supported; PR API on the roadmap
         }
     }
 }

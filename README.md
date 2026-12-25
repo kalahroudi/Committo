@@ -43,7 +43,7 @@ Ground rules
 - Work in small PRs against `main`. `main` is protected: open a PR, wait for CI (core-linux, app-macos), sign commits.
 
 Current state: M0, M1, M1.5 (daily driver to replace Tower) and M2 (built-in 3-way merge editor) are done: the app builds, launches and is used daily;
-Core has 600 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
+Core has 613 tests (real git, plain and under ASan/TSan/UBSan; Linux with strict concurrency); the Rust engine
 (`engine/`) handles large projects. See the status table below and design/TOWER-PARITY.md. Merge preview, the commit composer and branch and remote management (switch sheet, detached-HEAD banner, remotes, annotated and moved tags) are done too. M4 (repo wizard and rulesets), M5 (action registry and MCP tiers) and most of M3 (PRs, issues, gates) are done. M6 (SPEC section 12) is started: Sparkle updates, release scripts and workflow exist; notarization and the public beta need credentials (docs/RELEASE.md). Next is the rest of M3. Run Scripts/ci-local.sh before pushing.
 
 Then proceed with M6. After each milestone update the status table in README.md and add tests for any
@@ -119,7 +119,7 @@ A native macOS (SwiftUI, macOS 14+) git companion that lives in your menu bar, b
 ```sh
 (cd engine && cargo build --release)   # optional Rust engine for large projects; the app finds it in engine/target in dev
 swift build            # core + CLI on Linux or macOS; app target on macOS only
-swift test             # 600 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
+swift test             # 613 tests incl. real-git integration; COMMITTO_NETWORK_TESTS=1 adds the live SecurityCage test
 Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the icon)
 ```
 
@@ -129,13 +129,13 @@ Scripts/bundle.sh      # macOS: universal Committo.app in ./dist (generates the 
 
 | Area | State |
 |---|---|
-| Milestones | **M0, M1, M1.5, M2, M4 and M5 done; M3 mostly done** (PR create, review, merge and gates, issues; open: Bitbucket merge, Gitea PR API, offline PR checkouts, weekly soak). M6 started (Sparkle updates, MCP `update_check`/`update_install`, signing/notarization/appcast scripts and release workflow built; nothing run against real credentials, so notarization and the beta are open). Next: the rest of M3 and finishing M6 ([SPEC §14](design/SPEC.md)) |
-| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 600 tests |
+| Milestones | **M0, M1, M1.5, M2, M4 and M5 done; M3 features done** (PR create, review, merge and gates, issues, offline PR checkouts; open: weekly soak, memory-pressure test). M6 started (Sparkle updates, MCP `update_check`/`update_install`, signing/notarization/appcast scripts and release workflow built; nothing run against real credentials, so notarization and the beta are open). Next: M3 soak tests and finishing M6 ([SPEC §14](design/SPEC.md)) |
+| CommittoCore, `committo` CLI, MCP server, tests | **Compiled and tested** on Linux (Swift 6.0, strict concurrency, ASan/TSan) and macOS (ASan/TSan/UBSan): 613 tests |
 | SecurityCage installer (pin, verify, self-test, update, rollback), scan, MCP tools | **Compiled and tested live** against github.com/kalahroudi/securitycage; UI is mock only |
 | SwiftUI app, status item, icon script | **Builds, launches and is used daily on macOS** (`Scripts/bundle.sh` → `dist/Committo.app`) |
 | `CIServer` (Network.framework) | Compiles; untested |
 | Tailscale CI runners | Mock and spec only; not tested against a real tailnet |
-| Bitbucket / Azure DevOps / Gitea | Bitbucket: PR list, review and comment (no create or merge). Azure DevOps and Gitea: auth and clone only |
+| Bitbucket / Azure DevOps / Gitea | Bitbucket: PR list, review, comment and merge (no create). Gitea / Forgejo: PRs, reviews, merge and issues. Azure DevOps: auth and clone only |
 | Daily-driver UI: operation states and queue, activity bar with progress/cancel, notices, repo switcher, ⌘1–9 / ⌘K navigation, clone and Add Project sheets, conflict resolution banner, interactive rebase sheet, named branch/tag prompts, reset modes, icon-first toolbar | **Built**; verified by hand on macOS. See [design/TOWER-PARITY.md](design/TOWER-PARITY.md) for what is left |
 | Branch and remote management: switch sheet (carry / stash / discard with snapshot) on every switch path, detached-HEAD banner, Remotes section (add / rename / remove / URLs / prune on fetch, set or unset upstream), tag sheet (annotated, signed, move with lease) | **Built**; engine tested (`BranchRemoteTests`); in-app check by hand still to do |
 | `committo-engine` (Rust): large-project scan and staging with progress | **Built and tested** (cargo test + Swift tests); bundled universal by `Scripts/bundle.sh`; app falls back to plain git without it |
