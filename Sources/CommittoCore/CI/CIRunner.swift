@@ -15,6 +15,8 @@ public struct CIRunRequest: Codable, Sendable {
     public var event: String = "push"
     public var dryRun = false
     public var secrets: [String: String] = [:]
+    /// act `-P` mappings, "runner=image". Nil leaves act's own configuration in charge.
+    public var platforms: [String]? = nil
     public init(repoPath: String, workflowFile: String? = nil, job: String? = nil, event: String = "push", dryRun: Bool = false) {
         self.repoPath = repoPath; self.workflowFile = workflowFile; self.job = job; self.event = event; self.dryRun = dryRun
     }
@@ -62,6 +64,7 @@ public struct ActRunner: CIRunner {
         if let f = req.workflowFile { args += ["-W", ".github/workflows/\(f)"] }
         if let j = req.job { args += ["-j", j] }
         if req.dryRun { args.append("-n") }
+        for p in req.platforms ?? [] { args += ["-P", p] }
         // Apple Silicon: act's images are amd64.
         #if arch(arm64)
         args += ["--container-architecture", "linux/amd64"]

@@ -264,6 +264,10 @@ public enum RepoTemplates {
     public static func codeowners(owner: String) -> String { "* @\(owner)\n" }
     public static let editorconfig = "root = true\n\n[*]\nindent_style = space\nindent_size = 4\nend_of_line = lf\ncharset = utf-8\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n"
     public static let pullRequestTemplate = "## What changed\n\n## Why\n\n## How it was tested\n"
+    /// Renovate finds the ecosystems itself and works on GitHub, GitLab and Bitbucket once its app or bot is installed.
+    public static let renovate = "{\n  \"$schema\": \"https://docs.renovatebot.com/renovate-schema.json\",\n  \"extends\": [\"config:recommended\"],\n  \"schedule\": [\"before 6am on monday\"]\n}\n"
+    /// Other places Renovate reads its config from; any of them means it is already set up.
+    static let otherRenovatePaths = [".github/renovate.json", ".gitlab/renovate.json", "renovate.json5", ".renovaterc", ".renovaterc.json"]
     /// Dependabot only knows GitHub; the ecosystem names are its own.
     public static func dependabot(stack: ProjectStack) -> String? {
         let eco: String
