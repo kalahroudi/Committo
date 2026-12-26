@@ -68,17 +68,34 @@ final class ActionsMoreTests: XCTestCase {
 
     func testPaletteIsGeneratedFromTheRegistry() {
         let all = reg.paletteEntries()
-        XCTAssertGreaterThan(all.count, 20)
+        XCTAssertEqual(all.map(\.id), reg.actions.map(\.id), "every action is offered")
         for e in all {
-            XCTAssertTrue(e.action.repoScoped)
-            XCTAssertLessThanOrEqual(e.action.params.filter(\.required).count, 1, e.id)
-            if let p = e.prompt { XCTAssertEqual(p.kind, .string); XCTAssertNil(p.choices) }
             XCTAssertEqual(e.needsConfirmation, e.action.tier == .destructive)
+            XCTAssertEqual(e.fields.map(\.name), e.action.params.map(\.name), "the form asks for exactly the schema's inputs")
+            XCTAssertEqual(e.title.hasSuffix("…"), !e.fields.isEmpty || e.needsConfirmation, e.id)
         }
-        XCTAssertNotNil(all.first { $0.id == "repo_status" && $0.prompt == nil })
-        XCTAssertNotNil(all.first { $0.id == "note_get" }, "commit is a single required string")
-        XCTAssertNil(all.first { $0.id == "list_recent_repos" }, "not repo scoped")
-        XCTAssertNil(all.first { $0.id == "stage_lines" }, "needs a form")
+        XCTAssertTrue(all.first { $0.id == "repo_status" }!.fields.isEmpty)
+        let without = reg.paletteEntries(hasRepository: false)
+        XCTAssertNotNil(without.first { $0.id == "repo_import" })
+        XCTAssertTrue(without.allSatisfy { !$0.action.repoScoped })
         XCTAssertNil(reg.paletteEntries(excluding: ["repo_status"]).first { $0.id == "repo_status" })
+    }
+
+    func testEveryActionHasAPlaceInTheApp() {
+        for area in ActionArea.allCases { XCTAssertFalse(reg.paletteEntries(area: area).isEmpty, "\(area) has no action") }
+        let expected: [String: ActionArea] = ["stage": .changes, "reset": .history, "stack_restack": .branches, "push_force": .branches, "agent_lens": .lens,
+                                              "pr_merge": .pulls, "securitycage_scan": .security, "ci_run": .ci, "repo_contributors": .insights,
+                                              "reflog_restore": .timeMachine, "identity_apply": .repository, "repo_clone": .repository]
+        for (id, area) in expected { XCTAssertEqual(reg.action(id)?.area, area, id) }
+    }
+
+    func testFormValuesFollowTheSchemaTypes() throws {
+        XCTAssertNil(try ActionParam.string("a", "x").value(fromForm: ""))
+        XCTAssertEqual(try ActionParam.string("a", "x", required: true).value(fromForm: ""), .string(""))
+        XCTAssertEqual(try ActionParam.integer("n", "x").value(fromForm: " 12 "), .number(12))
+        XCTAssertThrowsError(try ActionParam.integer("n", "x").value(fromForm: "twelve"))
+        XCTAssertEqual(try ActionParam.strings("p", "x").value(fromForm: "a.txt\n\n b.txt \n"), ["a.txt", "b.txt"])
+        XCTAssertNil(try ActionParam.boolean("b", "x").value(fromForm: ""))
+        XCTAssertEqual(try ActionParam.boolean("b", "x").value(fromForm: "", isOn: true), .bool(true))
     }
 }

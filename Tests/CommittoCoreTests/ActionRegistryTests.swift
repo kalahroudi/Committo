@@ -10,17 +10,10 @@ final class ActionRegistryTests: XCTestCase {
     /// Catalog rows that are built in the engine but have no registry action yet. Every entry is a deliberate, visible gap:
     /// the test fails if an entry becomes covered (remove it) or names a row that is not in the catalog.
     static let notExposedYet: Set<String> = [
-        // Needs a hosting-provider account and a polling wait for the fork to exist; exposed through the Clone sheet only for now.
-        "Fork on the provider, clone it, add `upstream`",
-        // Not yet wired to a safe entry point (it seeds a repo from an arbitrary folder).
-        "Import existing",
-        // UI only: layout of a diff, and launching a user-configured external program. An agent must not start programs.
+        // Cannot be an action: it starts a user-configured program on the desktop, and an agent must not start programs.
         "Open a diff in an external tool (FileMerge, Kaleidoscope, Beyond Compare, VS Code, custom command)",
+        // Cannot be an action: it is a way of drawing a diff (side by side, swipe, onion skin). The content is `repo_diff`.
         "Side-by-side and image diff (side by side, swipe, onion skin)",
-        // Writes that make git run a command later (aliases, signing/gpg/ssh program), or the user's personal identity.
-        "Identity profiles per repository: name, email, signing; suggested by remote or folder",
-        "Config: aliases",
-        "Signing: SSH, GPG, 1Password",
     ]
 
     static var rows: [CatalogCoverageTests.Row] { get throws { try CatalogCoverageTests.catalogRows() } }
