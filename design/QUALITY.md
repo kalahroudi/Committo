@@ -4,7 +4,7 @@
 
 ## Where we are today
 
-- 633 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. Two network tests are opt-in.
+- 638 tests in `CommittoCoreTests` (plus app tests). They use real git throughout and run on macOS plain and under address, thread and undefined-behaviour sanitizers, and on Linux with strict concurrency, ASan and TSan. Two network tests are opt-in.
 - `committo-engine` (Rust) has `cargo test`, clippy and fmt in CI.
 - The app is built, bundled and used daily. UI behaviour is checked by hand; there are no automated UI tests yet.
 - Every git operation's status (App / Engine / Mock) is in `GIT-OPERATIONS.md`. `CatalogTests` adds a real-git test per catalog row that had none.
@@ -109,6 +109,6 @@ The same items are tracked in the roadmap table in `SPEC.md` §14.
 - **M1 (done):** process supervisor, streaming parsers, ring buffers, per-repo write queue; undo-equality property tests for every working-copy and history operation (**done** for commit, amend, reset, cherry-pick, revert, branch delete: `UndoEqualityTests`); every catalog row with an engine has a test, enforced by `CatalogCoverageTests`.
 - **M2:** merge tool tests, including "result never contains conflict markers" and undo.
 - **M3:** provider contract tests; CI and agent cancellation tests; soak starts running weekly.
-- **M4:** wizard and ruleset tests: mock-HTTP provider contract tests for GitHub, GitLab and Bitbucket plus failure injection (disk full, network drop between steps, git killed mid-push, per-rule ruleset refusal) are in `RepoWizardTests`; renovate, the README draft and the local `act` run are in `RepoWizardChecksTests`. `RepoWizardLiveTests` creates, checks and deletes a real GitHub repository when `COMMITTO_NETWORK_TESTS=1` and `COMMITTO_GITHUB_TOKEN` are set; it has not been run yet (needs the maintainer's account).
+- **M4:** wizard and ruleset tests: mock-HTTP provider contract tests for GitHub, GitLab and Bitbucket plus failure injection (disk full, network drop between steps, git killed mid-push, per-rule ruleset refusal) are in `RepoWizardTests`; renovate, the README draft and the local `act` run are in `RepoWizardChecksTests`, which also runs the starter CI script for every language with stand-in toolchains (empty project passes, failing code fails) and checks the runner mappings. `RepoWizardLiveTests` creates, checks and deletes a real GitHub repository when `COMMITTO_NETWORK_TESTS=1` and `COMMITTO_GITHUB_TOKEN` are set; it has not been run yet (needs the maintainer's account).
 - **M5:** registry test enforces tiers, schemas and traceability.
 - **M6:** updater tests; release-candidate gate; beta exit criteria.

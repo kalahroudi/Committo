@@ -63,7 +63,7 @@ final class RepoWizardTests: XCTestCase {
     func testStarterCIPerProviderNamesTheJobs() {
         let gh = RepoTemplates.starterCI(stack: .node, provider: .github, branch: "main")!
         XCTAssertEqual(gh.path, ".github/workflows/ci.yml"); XCTAssertEqual(gh.checkNames, ["build"])
-        XCTAssertTrue(gh.contents.contains("actions/setup-node@v4") && gh.contents.contains("branches: [main]") && gh.contents.contains("- run: npm ci"))
+        XCTAssertTrue(gh.contents.contains("actions/setup-node@v4") && gh.contents.contains("branches: [main]") && gh.contents.contains("npm ci"))
         XCTAssertTrue(RepoTemplates.starterCI(stack: .swift, provider: .github, branch: "main")!.contents.contains("macos-15"))
         XCTAssertTrue(RepoTemplates.starterCI(stack: .go, provider: .gitlab, branch: "main")!.contents.contains("image: golang"))
         XCTAssertEqual(RepoTemplates.starterCI(stack: .go, provider: .bitbucket, branch: "main")!.path, "bitbucket-pipelines.yml")

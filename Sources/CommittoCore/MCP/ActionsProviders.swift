@@ -181,7 +181,7 @@ extension Actions {
             var req = CIRunRequest(repoPath: r.url.path, workflowFile: a.string("workflow"), job: a.string("job"), event: a.string("event") ?? "push")
             req.dryRun = false
             let runner: CIRunner
-            if let s = a.string("server"), let cfg = CIServerStore.load().first(where: { $0.name == s }), let rr = cfg.runner() { runner = rr } else { runner = ActRunner() }
+            if let s = a.string("server"), let cfg = CIServerStore.load().first(where: { $0.name == s }), let rr = cfg.runner() { runner = rr } else { runner = ActRunner(); req = ActRunner.mapped(req, macOnHost: false) }   // an agent's run stays in containers
             var log: [String] = [], ok = false
             for try await e in runner.run(req) { switch e { case .log(let l): log.append(l); case .finished(let s): ok = s } }
             return (ok ? "PASSED" : "FAILED") + "\n" + log.suffix(80).joined(separator: "\n")

@@ -100,7 +100,7 @@ final class RepoWizardChecksTests: XCTestCase {
         LocalCI(deps: .init(runner: runner, actInstalled: { act }, dockerReady: { docker }, hasActConfig: { actrc }))
     }
     private func writeWorkflow() throws {
-        try "name: CI\n".write(to: root.appendingPathComponent(".github/workflows/ci.yml"), atomically: true, encoding: .utf8)
+        try "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n".write(to: root.appendingPathComponent(".github/workflows/ci.yml"), atomically: true, encoding: .utf8)
     }
 
     func testLocalRunPassesAndFailsAndNamesAnImage() async throws {
@@ -112,6 +112,7 @@ final class RepoWizardChecksTests: XCTestCase {
             XCTAssertEqual(seen.value, ["step"])
             let req = try XCTUnwrap(runner.seen.value.first)
             XCTAssertEqual([req.workflowFile, req.job, req.event], ["ci.yml", "build", "push"])
+            XCTAssertEqual(req.nativeArchitecture, true)
             XCTAssertEqual(req.platforms, ["ubuntu-latest=catthehacker/ubuntu:act-latest"])
         }
         let own = FakeRunner(lines: [], success: true)
@@ -141,13 +142,99 @@ final class RepoWizardChecksTests: XCTestCase {
 
     #if os(macOS)
     func testSwiftRunsOnThisMacWithoutDocker() async throws {
-        try writeWorkflow()
+        try "jobs:\n  build:\n    runs-on: macos-15\n".write(to: root.appendingPathComponent(".github/workflows/ci.yml"), atomically: true, encoding: .utf8)
         let runner = FakeRunner(lines: [], success: true)
         let out = try await localCI(runner, docker: false).run(folder: root, stack: .swift)
         XCTAssertEqual(out, .passed)
-        XCTAssertEqual(runner.seen.value.first?.platforms, ["macos-15=-self-hosted"])
+        XCTAssertEqual(runner.seen.value.first?.platforms?.last, "macos-15=-self-hosted")
     }
     #endif
+
+    // MARK: runner mappings, shared with the CI Runners pane
+
+    func testMappingsCoverEveryRunnerLabelAndStayInContainersUnlessAsked() {
+        let wf = """
+        # runs-on: macos-11
+        jobs:
+          a:
+            runs-on: ${{ matrix.os }}
+            strategy: { matrix: { os: [ubuntu-22.04, macos-14, macos-latest-xlarge] } }
+        """
+        let contained = ActRunner.platforms(workflows: [wf], macOnHost: false, hasUserConfig: false)
+        XCTAssertEqual(contained, ["ubuntu-22.04=catthehacker/ubuntu:act-22.04", "ubuntu-latest=catthehacker/ubuntu:act-latest"])
+        #if os(macOS)
+        let mine = ActRunner.platforms(workflows: [wf], macOnHost: true, hasUserConfig: true)
+        XCTAssertEqual(mine, ["macos-14=-self-hosted", "macos-latest-xlarge=-self-hosted"])
+        #endif
+        XCTAssertEqual(ActRunner.platforms(workflows: [], macOnHost: true, hasUserConfig: false), ["ubuntu-latest=catthehacker/ubuntu:act-latest"], "one mapping keeps act from asking")
+    }
+
+    func testMappedReadsOnlyTheChosenWorkflow() throws {
+        let dir = root.appendingPathComponent(".github/workflows")
+        try "runs-on: macos-14\n".write(to: dir.appendingPathComponent("mac.yml"), atomically: true, encoding: .utf8)
+        try "runs-on: ubuntu-24.04\n".write(to: dir.appendingPathComponent("linux.yaml"), atomically: true, encoding: .utf8)
+        let one = ActRunner.mapped(CIRunRequest(repoPath: root.path, workflowFile: "linux.yaml"), macOnHost: true, hasUserConfig: false)
+        XCTAssertEqual(one.platforms, ["ubuntu-24.04=catthehacker/ubuntu:act-24.04", "ubuntu-latest=catthehacker/ubuntu:act-latest"])
+        XCTAssertNil(ActRunner.mapped(CIRunRequest(repoPath: root.path, workflowFile: "linux.yaml"), macOnHost: true, hasUserConfig: true).platforms)
+        #if os(macOS)
+        XCTAssertEqual(ActRunner.mapped(CIRunRequest(repoPath: root.path), macOnHost: true, hasUserConfig: true).platforms, ["macos-14=-self-hosted"])
+        #endif
+    }
+
+    func testActIsPointedAtTheDockerContextOnlyWhenTheDefaultSocketLeadsNowhere() {
+        let colima = ActRunner.dockerOverride(hostSet: false, defaultSocket: false, contextHost: "unix:///h/.colima/default/docker.sock")
+        XCTAssertEqual(colima.env, ["DOCKER_HOST": "unix:///h/.colima/default/docker.sock"])
+        XCTAssertEqual(colima.args, ["--container-daemon-socket", "-"])
+        for (set, socket, host) in [(true, false, "unix:///x"), (false, true, "unix:///x"), (false, false, "ssh://box")] {
+            XCTAssertTrue(ActRunner.dockerOverride(hostSet: set, defaultSocket: socket, contextHost: host).env.isEmpty)
+        }
+    }
+
+    // MARK: starter CI on a project with no code
+
+    /// Runs the workflow's script the way a runner does, with stand-ins for every toolchain that log their calls.
+    private func runScript(_ stack: ProjectStack, files: [String: String] = [:], failing: String? = nil) async throws -> (status: Int32, output: String, calls: [String]) {
+        let base = root.appendingPathComponent("ci-\(UUID().uuidString)"), project = base.appendingPathComponent("p"), bin = base.appendingPathComponent("bin")
+        for d in [project, bin] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+        // What the wizard itself writes must not count as source.
+        var p = RepoWizardPlan(folder: project, name: "demo"); p.stack = stack; p.publish = false; p.starterCI = true; p.license = "MIT"; p.extras = [.contributing, .renovate]
+        for f in RepoWizard(provider: nil).files(for: p) { try RepoWizard.defaultWrite(project.appendingPathComponent(f.path), f.contents) }
+        for (n, c) in files { try RepoWizard.defaultWrite(project.appendingPathComponent(n), c) }
+        let log = base.appendingPathComponent("calls")
+        for tool in ["swift", "npm", "pip", "pytest", "cargo", "go", "mvn", "gradle"] {
+            let url = bin.appendingPathComponent(tool)
+            try "#!/bin/sh\necho \"\(tool) $*\" >> '\(log.path)'\nexit \(failing == tool ? 1 : 0)\n".write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+        let script = "PATH='\(bin.path)':/usr/bin:/bin\n" + RepoTemplates.ciScript(stack).joined(separator: "\n")
+        let r = try await Shell.run("/bin/sh", ["-e", "-c", script], cwd: project)
+        let calls = (try? String(contentsOf: log, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
+        return (r.status, r.stdout, calls)
+    }
+
+    func testStarterCIPassesOnAFreshProjectInEveryLanguage() async throws {
+        for stack in ProjectStack.allCases {
+            let r = try await runScript(stack)
+            XCTAssertEqual(r.status, 0, "\(stack)")
+            XCTAssertEqual(r.calls, [], "\(stack): nothing to build")
+            XCTAssertTrue(r.output.contains(stack == .other ? "add your build" : "nothing to build or test"), "\(stack): \(r.output)")
+            for provider in [ProviderKind.github, .gitlab, .bitbucket] {
+                let yml = try XCTUnwrap(RepoTemplates.starterCI(stack: stack, provider: provider, branch: "main")).contents
+                for line in RepoTemplates.ciScript(stack) { XCTAssertTrue(yml.contains(line), "\(provider) \(stack)") }
+            }
+        }
+    }
+
+    func testStarterCIStillFailsOnceThereIsCodeThatFails() async throws {
+        let cases: [(ProjectStack, String, String)] = [(.swift, "Package.swift", "swift"), (.node, "index.js", "npm"), (.python, "app.py", "pytest"),
+                                                       (.rust, "src/main.rs", "cargo"), (.go, "main.go", "go"), (.java, "pom.xml", "mvn")]
+        for (stack, file, tool) in cases {
+            let ok = try await runScript(stack, files: [file: ""])
+            XCTAssertEqual(ok.status, 0, "\(stack)"); XCTAssertTrue(ok.calls.contains { $0.hasPrefix(tool) }, "\(stack): \(ok.calls)")
+            let bad = try await runScript(stack, files: [file: ""], failing: tool)
+            XCTAssertNotEqual(bad.status, 0, "\(stack) hides a failure")
+        }
+    }
 
     func testWizardActionsOfferTheNewOptions() async throws {
         let action = try XCTUnwrap(ActionRegistry.standard.action("repo_wizard_readme"))

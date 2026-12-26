@@ -221,37 +221,64 @@ public enum RepoTemplates {
     }
 
     /// A one-job build-and-test workflow for the provider. Nil for providers without a CI file format here.
+    /// A project with no sources yet passes and says so; once there are sources they are really built and tested.
     public static func starterCI(stack: ProjectStack, provider: ProviderKind, branch: String) -> Workflow? {
-        let (setup, build, test) = ciSteps(stack)
+        let script = ciScript(stack)
+        func block(_ indent: Int) -> String { script.map { String(repeating: " ", count: indent) + $0 }.joined(separator: "\n") + "\n" }
         switch provider {
         case .github:
             let runs = stack == .swift ? "macos-15" : "ubuntu-latest"
-            let lines = ["- uses: actions/checkout@v4"] + setup + (build + test).map { "- run: \($0)" }
+            let steps = (["- uses: actions/checkout@v4"] + ciSetup(stack)).map { "      " + $0 }.joined(separator: "\n")
             let yml = "name: CI\non:\n  push:\n    branches: [\(branch)]\n  pull_request:\njobs:\n  build:\n    runs-on: \(runs)\n    steps:\n"
-                + lines.map { "      " + $0 }.joined(separator: "\n") + "\n"
+                + steps + "\n      - name: Build and test\n        run: |\n" + block(10)
             return Workflow(path: ".github/workflows/ci.yml", contents: yml, checkNames: ["build"])
         case .gitlab:
             let image = stack == .node ? "node:22" : stack == .python ? "python:3.12" : stack == .rust ? "rust:latest" : stack == .go ? "golang:1.23" : stack == .swift ? "swift:6.0" : stack == .java ? "gradle:8-jdk21" : "alpine:3"
-            let cmds = (build + test).map { "    - \($0)" }.joined(separator: "\n")
-            let yml = "build:\n  image: \(image)\n  script:\n" + (cmds.isEmpty ? "    - echo \"add your build and test commands\"" : cmds) + "\n"
+            let yml = "build:\n  image: \(image)\n  script:\n    - |\n" + block(6)
             return Workflow(path: ".gitlab-ci.yml", contents: yml, checkNames: ["build"])
         case .bitbucket:
-            let cmds = (build + test).map { "          - \($0)" }.joined(separator: "\n")
-            let yml = "pipelines:\n  default:\n    - step:\n        name: build\n        script:\n" + (cmds.isEmpty ? "          - echo \"add your build and test commands\"" : cmds) + "\n"
+            let yml = "pipelines:\n  default:\n    - step:\n        name: build\n        script:\n          - |\n" + block(12)
             return Workflow(path: "bitbucket-pipelines.yml", contents: yml, checkNames: ["build"])
         default: return nil
         }
     }
 
-    private static func ciSteps(_ s: ProjectStack) -> (setup: [String], build: [String], test: [String]) {
+    private static func ciSetup(_ s: ProjectStack) -> [String] {
         switch s {
-        case .swift: ([], ["swift build"], ["swift test"])
-        case .node: (["- uses: actions/setup-node@v4", "  with: { node-version: 22 }"], ["npm ci"], ["npm test --if-present"])
-        case .python: (["- uses: actions/setup-python@v5", "  with: { python-version: \"3.12\" }"], ["pip install -e . pytest"], ["pytest"])
-        case .rust: ([], ["cargo build"], ["cargo test"])
-        case .go: (["- uses: actions/setup-go@v5", "  with: { go-version: stable }"], ["go build ./..."], ["go test ./..."])
-        case .java: ([], ["./gradlew build"], [])
-        case .other: ([], ["echo \"add your build and test commands\""], [])
+        case .node: ["- uses: actions/setup-node@v4", "  with: { node-version: 22 }"]
+        case .python: ["- uses: actions/setup-python@v5", "  with: { python-version: \"3.12\" }"]
+        case .go: ["- uses: actions/setup-go@v5", "  with: { go-version: stable }"]
+        case .swift, .rust, .java, .other: []
+        }
+    }
+
+    /// The shell lines every provider runs.
+    static func ciScript(_ s: ProjectStack) -> [String] {
+        /// Skips only while there is not a single source or manifest; a half-set-up project still fails.
+        func guarded(_ language: String, _ names: [String], _ run: [String]) -> [String] {
+            let match = names.map { "-name '\($0)'" }.joined(separator: " -o ")
+            return ["if [ -z \"$(find . -type f \\( \(match) \\) -not -path './.git/*' -not -path './node_modules/*' -not -path './.build/*' | head -n 1)\" ]; then",
+                    "  echo \"No \(language) sources yet: nothing to build or test.\"",
+                    "else"] + run.map { "  " + $0 } + ["fi"]
+        }
+        switch s {
+        case .swift: return guarded("Swift", ["*.swift"], ["swift build", "swift test"])
+        case .node:
+            return guarded("JavaScript or TypeScript", ["package.json", "*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.tsx"],
+                           ["if [ -f package-lock.json ]; then npm ci; else npm install; fi", "npm test --if-present"])
+        case .python:
+            // pytest exits 5 when there are no tests; every other failure stays a failure.
+            return guarded("Python", ["*.py", "pyproject.toml", "requirements.txt"],
+                           ["if [ -f pyproject.toml ] || [ -f setup.py ]; then pip install -e .; fi",
+                            "if [ -f requirements.txt ]; then pip install -r requirements.txt; fi",
+                            "pip install pytest",
+                            "pytest || { code=$?; [ \"$code\" -eq 5 ] || exit \"$code\"; echo \"No tests yet.\"; }"])
+        case .rust: return guarded("Rust", ["*.rs", "Cargo.toml"], ["cargo build", "cargo test"])
+        case .go: return guarded("Go", ["*.go", "go.mod"], ["go build ./...", "go test ./..."])
+        case .java:
+            return guarded("Java or Kotlin", ["*.java", "*.kt", "pom.xml", "build.gradle", "build.gradle.kts"],
+                           ["if [ -x ./gradlew ]; then ./gradlew build; elif [ -f pom.xml ]; then mvn -B verify; else gradle build; fi"])
+        case .other: return ["echo \"add your build and test commands\""]
         }
     }
 

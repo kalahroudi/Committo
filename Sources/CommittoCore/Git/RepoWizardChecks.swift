@@ -30,7 +30,7 @@ public struct LocalCI: Sendable {
         public init(runner: any CIRunner = ActRunner(),
                     actInstalled: @escaping @Sendable () -> Bool = { ActRunner.isInstalled },
                     dockerReady: @escaping @Sendable () async -> Bool = { await LocalCI.dockerAnswers() },
-                    hasActConfig: @escaping @Sendable () -> Bool = { LocalCI.userActConfigExists() }) {
+                    hasActConfig: @escaping @Sendable () -> Bool = { ActRunner.userConfigExists() }) {
             self.runner = runner; self.actInstalled = actInstalled; self.dockerReady = dockerReady; self.hasActConfig = hasActConfig
         }
     }
@@ -41,12 +41,6 @@ public struct LocalCI: Sendable {
     public static func dockerAnswers() async -> Bool {
         guard Shell.which("docker") != nil else { return false }
         return (try? await Shell.run("docker", ["info", "--format", "{{.ServerVersion}}"], timeout: 15))?.status == 0
-    }
-
-    public static func userActConfigExists() -> Bool {
-        let home = NSHomeDirectory()
-        return ["\(home)/.actrc", "\(home)/.config/act/actrc", "\(home)/Library/Application Support/act/actrc"]
-            .contains { FileManager.default.fileExists(atPath: $0) }
     }
 
     /// The Swift workflow uses a macOS runner; act can only run that directly on a Mac, without a container.
@@ -67,12 +61,8 @@ public struct LocalCI: Sendable {
         return nil
     }
 
-    func request(folder: URL, stack: ProjectStack) -> CIRunRequest {
-        var r = CIRunRequest(repoPath: folder.path, workflowFile: "ci.yml", job: "build")
-        // Without a mapping act skips macOS jobs (and still exits 0); without any config it stops to ask which image to use.
-        if Self.runsOnThisMac(stack) { r.platforms = ["macos-15=-self-hosted"] }
-        else if !deps.hasActConfig() { r.platforms = ["ubuntu-latest=catthehacker/ubuntu:act-latest"] }
-        return r
+    func request(folder: URL) -> CIRunRequest {
+        ActRunner.forThisMac(CIRunRequest(repoPath: folder.path, workflowFile: "ci.yml", job: "build"), hasUserConfig: deps.hasActConfig())
     }
 
     /// Runs `.github/workflows/ci.yml` in `folder`. Every output line goes to `onLine`. Cancelling kills act.
@@ -82,7 +72,7 @@ public struct LocalCI: Sendable {
             return .unavailable("There is no .github/workflows/ci.yml to run.")
         }
         var ok = false, skipped = false
-        for try await e in deps.runner.run(request(folder: folder, stack: stack)) {
+        for try await e in deps.runner.run(request(folder: folder)) {
             switch e {
             case .log(let l):
                 if l.contains("Skipping unsupported platform") { skipped = true }

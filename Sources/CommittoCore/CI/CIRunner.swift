@@ -17,6 +17,8 @@ public struct CIRunRequest: Codable, Sendable {
     public var secrets: [String: String] = [:]
     /// act `-P` mappings, "runner=image". Nil leaves act's own configuration in charge.
     public var platforms: [String]? = nil
+    /// Run containers in the Mac's own architecture instead of emulating amd64. For workflows that don't care.
+    public var nativeArchitecture: Bool? = nil
     public init(repoPath: String, workflowFile: String? = nil, job: String? = nil, event: String = "push", dryRun: Bool = false) {
         self.repoPath = repoPath; self.workflowFile = workflowFile; self.job = job; self.event = event; self.dryRun = dryRun
     }
@@ -35,6 +37,77 @@ public struct ActRunner: CIRunner {
     public let name = "Local (act)"
     public init() {}
     public static var isInstalled: Bool { Shell.which("act") != nil }
+    public static func userConfigExists() -> Bool {
+        let home = NSHomeDirectory()
+        return ["\(home)/.actrc", "\(home)/.config/act/actrc", "\(home)/Library/Application Support/act/actrc"]
+            .contains { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    /// `-P` mappings for these workflow files. Without them act skips macOS jobs (and still exits 0), and without any
+    /// config it stops to ask which image to use. `macOnHost` runs macOS jobs directly on this Mac, outside any container,
+    /// so only pass it for workflows the user chose to run themselves.
+    public static func platforms(workflows: [String], macOnHost: Bool, hasUserConfig: Bool) -> [String] {
+        let text = workflows.joined(separator: "\n").split(separator: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }.joined(separator: "\n")
+        func labels(_ pattern: String) -> [String] {
+            guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
+            let all = re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
+            return Array(Set(all)).sorted()
+        }
+        var out: [String] = []
+        if !hasUserConfig {
+            // ubuntu-latest is always named: one mapping is enough to keep act from asking.
+            for l in Set(labels("ubuntu-(latest|[0-9]{2}\\.[0-9]{2})") + ["ubuntu-latest"]).sorted() {
+                let tag = ["ubuntu-22.04", "ubuntu-24.04"].contains(l) ? "act-" + l.dropFirst("ubuntu-".count) : "act-latest"
+                out.append("\(l)=catthehacker/ubuntu:\(tag)")
+            }
+        }
+        #if os(macOS)
+        if macOnHost { out += labels("macos-(latest|[0-9]+)(-(xlarge|large|intel))?").map { "\($0)=-self-hosted" } }
+        #endif
+        return out
+    }
+
+    /// The request with `platforms` filled in from the workflow files it will run.
+    public static func mapped(_ req: CIRunRequest, macOnHost: Bool, hasUserConfig: Bool = ActRunner.userConfigExists()) -> CIRunRequest {
+        let dir = URL(fileURLWithPath: req.repoPath).appendingPathComponent(".github/workflows")
+        let files = req.workflowFile.map { [$0] } ?? ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { $0.hasSuffix(".yml") || $0.hasSuffix(".yaml") }
+        let texts = files.compactMap { try? String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+        var r = req
+        let p = platforms(workflows: texts, macOnHost: macOnHost, hasUserConfig: hasUserConfig)
+        r.platforms = p.isEmpty ? nil : p
+        return r
+    }
+
+    /// act only looks at DOCKER_HOST and /var/run/docker.sock, not at the docker CLI's context, so with Colima and the
+    /// like it misses a daemon that `docker` reaches. Points it there when the default socket leads nowhere.
+    static func dockerOverride(hostSet: Bool, defaultSocket: Bool, contextHost: String?) -> (env: [String: String], args: [String]) {
+        guard !hostSet, !defaultSocket, let h = contextHost, h.hasPrefix("unix://") else { return ([:], []) }
+        // The socket can't be mounted into the job's container from a VM, so it isn't.
+        return (["DOCKER_HOST": h], ["--container-daemon-socket", "-"])
+    }
+
+    static func dockerOverride() async -> (env: [String: String], args: [String]) {
+        let hostSet = ProcessInfo.processInfo.environment["DOCKER_HOST"]?.isEmpty == false
+        let defaultSocket = FileManager.default.fileExists(atPath: "/var/run/docker.sock")   // follows links
+        var context: String?
+        if !hostSet, !defaultSocket, Shell.which("docker") != nil,
+           let r = try? await Shell.run("docker", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], timeout: 15), r.status == 0 {
+            context = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return dockerOverride(hostSet: hostSet, defaultSocket: defaultSocket, contextHost: context)
+    }
+
+    /// A run the user started to try a workflow on this Mac (the wizard and the CI Runners pane): mapped runners, macOS
+    /// jobs on the host, and containers in the Mac's own architecture, since emulated amd64 breaks the setup actions on
+    /// some setups.
+    public static func forThisMac(_ req: CIRunRequest, hasUserConfig: Bool = ActRunner.userConfigExists()) -> CIRunRequest {
+        var r = req
+        r.nativeArchitecture = true
+        return mapped(r, macOnHost: true, hasUserConfig: hasUserConfig)
+    }
+
     public static var dockerRunning: Bool { Shell.which("docker") != nil && FileManager.default.fileExists(atPath: "/var/run/docker.sock") || FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.docker/run/docker.sock") }
 
     public func workflows(in repo: URL) async throws -> [Workflow] {
@@ -67,12 +140,14 @@ public struct ActRunner: CIRunner {
         for p in req.platforms ?? [] { args += ["-P", p] }
         // Apple Silicon: act's images are amd64.
         #if arch(arm64)
-        args += ["--container-architecture", "linux/amd64"]
+        args += ["--container-architecture", req.nativeArchitecture == true ? "linux/arm64" : "linux/amd64"]
         #endif
         for (k, _) in req.secrets { args += ["-s", k] }     // value comes from env, never argv
-        let lines = Shell.stream("act", args, cwd: URL(fileURLWithPath: req.repoPath), env: req.secrets)
+        let argv = args
         return AsyncThrowingStream { cont in
             let t = Task {
+                let docker = await Self.dockerOverride()
+                let lines = Shell.stream("act", argv + docker.args, cwd: URL(fileURLWithPath: req.repoPath), env: docker.env.merging(req.secrets) { _, s in s })
                 do { for try await l in lines { cont.yield(.log(l)) }; cont.yield(.finished(success: true)); cont.finish() }
                 catch { cont.yield(.finished(success: false)); cont.finish() }
             }

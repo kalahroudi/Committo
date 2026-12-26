@@ -29,6 +29,8 @@ final class CIModel {
         log.removeAll(); running = true; lastResult = nil
         var req = CIRunRequest(repoPath: repo.url.path, workflowFile: w?.file, job: w?.job, dryRun: dry)
         req.event = w?.events.split(separator: ",").first.map(String.init) ?? "push"
+        // Run here by the user's own click, so macOS jobs may run on this Mac. A remote runner keeps its own mapping.
+        if selectedRunner == "local" { req = ActRunner.forThisMac(req) }
         task = Task {
             do { for try await e in runner.run(req) { switch e { case .log(let l): log.append(String(l.prefix(4_000))); case .finished(let ok): lastResult = ok } } }
             catch { log.append("✗ \(error.localizedDescription)"); lastResult = false }
@@ -111,6 +113,7 @@ struct CIView: View {
         Card { VStack(alignment: .leading, spacing: 6) {
             Label(ActRunner.isInstalled ? "act installed" : "act not found — brew install act", systemImage: ActRunner.isInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(ActRunner.isInstalled ? .green : .orange)
             Label(Shell.which("docker") != nil ? "Docker CLI found" : "Docker-compatible runtime needed (Docker Desktop, OrbStack, Colima)", systemImage: Shell.which("docker") != nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(Shell.which("docker") != nil ? .green : .orange)
+            if ci.workflows.isEmpty == false { Text("macOS jobs run directly on this Mac. Other jobs run in containers of this Mac's architecture; GitHub's own runners are x64.").foregroundStyle(.secondary).font(.caption) }
         }.font(.callout) }
     }
 
