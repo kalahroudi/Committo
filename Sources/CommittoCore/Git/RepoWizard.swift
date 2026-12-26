@@ -2,7 +2,7 @@ import Foundation
 
 /// Everything the new-repo wizard decides (SPEC §6, mock 5). One value drives preview and run.
 public struct RepoWizardPlan: Sendable {
-    public enum Extra: String, CaseIterable, Sendable { case contributing, security, codeowners, editorconfig, prTemplate, dependabot }
+    public enum Extra: String, CaseIterable, Sendable { case contributing, security, codeowners, editorconfig, prTemplate, dependabot, renovate }
     public var folder: URL
     public var name: String
     public var description = ""
@@ -18,6 +18,8 @@ public struct RepoWizardPlan: Sendable {
     /// Extra ignore patterns, e.g. from the engine scan of an existing folder.
     public var ignore: [String] = []
     public var readme = true
+    /// A README the user reviewed (an AI draft, for example). Nil or blank writes the template.
+    public var readmeText: String?
     public var extras: Set<Extra> = []
     public var lfsTrack: [String] = []
     public var starterCI = false
@@ -103,7 +105,10 @@ public struct RepoWizard: Sendable {
             for p in RepoTemplates.ignores(for: plan.stack) + plan.ignore where seen.insert(p).inserted { lines.append(p) }
             add(".gitignore", lines.joined(separator: "\n") + "\n")
         }
-        if plan.readme { add("README.md", RepoTemplates.readme(name: plan.name, description: plan.description, stack: plan.stack, license: plan.license)) }
+        if plan.readme {
+            let own = plan.readmeText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            add("README.md", own.isEmpty ? RepoTemplates.readme(name: plan.name, description: plan.description, stack: plan.stack, license: plan.license) : own + "\n")
+        }
         if let l = plan.license { add("LICENSE", LicenseCatalog.text(l, holder: plan.licenseHolder.isEmpty ? plan.owner ?? plan.name : plan.licenseHolder, year: year)) }
         for e in plan.extras.sorted(by: { $0.rawValue < $1.rawValue }) {
             switch e {
@@ -113,6 +118,10 @@ public struct RepoWizard: Sendable {
             case .editorconfig: add(".editorconfig", RepoTemplates.editorconfig)
             case .prTemplate: add(kind == .gitlab ? ".gitlab/merge_request_templates/Default.md" : ".github/pull_request_template.md", RepoTemplates.pullRequestTemplate)
             case .dependabot: if kind == .github { add(".github/dependabot.yml", RepoTemplates.dependabot(stack: plan.stack)) }
+            case .renovate:
+                if !RepoTemplates.otherRenovatePaths.contains(where: { fm.fileExists(atPath: plan.folder.appendingPathComponent($0).path) }) {
+                    add("renovate.json", RepoTemplates.renovate)
+                }
             }
         }
         if plan.starterCI, let ci = RepoTemplates.starterCI(stack: plan.stack, provider: kind, branch: plan.defaultBranch) { add(ci.path, ci.contents) }
@@ -135,6 +144,7 @@ public struct RepoWizard: Sendable {
         var p: [String] = []
         if let m = NewRemoteRepo.nameProblem(plan.name) { p.append(m) }
         if let m = Self.branchNameProblem(plan.defaultBranch) { p.append(m) }
+        if plan.extras.isSuperset(of: [.dependabot, .renovate]) { p.append("Pick Dependabot or Renovate, not both: they would open the same updates twice.") }
         if plan.publish && provider == nil { p.append("Connect an account for this provider first, or untick \"Create on provider\".") }
         if plan.ruleset != nil && !plan.publish { p.append("Branch protection needs the repository to be created on the provider.") }
         if plan.commitMessage.trimmingCharacters(in: .whitespaces).isEmpty { p.append("The first commit needs a message.") }

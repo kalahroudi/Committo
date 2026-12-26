@@ -66,7 +66,22 @@ extension Actions {
             let plan = try wizardPlan(a, publish: false)
             let w = RepoWizard(provider: nil)
             let problems = w.validate(plan)
-            return (problems.isEmpty ? "Plan is valid." : "Problems:\n" + problems.joined(separator: "\n")) + "\nFiles:\n" + w.files(for: plan).map { "  " + $0.path }.joined(separator: "\n")
+            var out = (problems.isEmpty ? "Plan is valid." : "Problems:\n" + problems.joined(separator: "\n")) + "\nFiles:\n" + w.files(for: plan).map { "  " + $0.path }.joined(separator: "\n")
+            if a.bool("run_ci") { out += "\nLocal CI: " + (await LocalCI().problem(stack: plan.stack, provider: .github) ?? "act can run the starter workflow here.") }
+            return out
+        },
+        Action("repo_wizard_readme", "Draft a README with AI", "Send the new repository's name, description, language and licence to an AI agent and return a README draft to review; pass it back as `readme_text`. With `preview` it only returns what would be sent.", tier: .write, repo: false,
+               params: wizardParams + [.string("agent", "Agent id (default: the one chosen in Settings)", maxLength: 100), .boolean("preview", "Only show what would be sent")], trace: .spec("SPEC §6.4")) { a in
+            let plan = try wizardPlan(a, publish: false)
+            let prompt = ReadmeDraft.prompt(for: plan)
+            if a.bool("preview") { return "Would send:\n" + prompt }
+            let registry = AgentRegistry()
+            let wanted = a.string("agent") ?? UserDefaults.standard.string(forKey: "agentID")
+            guard let agent = wanted.flatMap({ registry.backend(id: $0) }).flatMap({ $0.isAvailable ? $0 : nil }) ?? (a.string("agent") == nil ? registry.preferred : nil) else {
+                throw ProviderError(message: "No AI agent is available. Without `readme_text` the wizard writes its template README.")
+            }
+            let text = try await ReadmeDraft.draft(agent, plan: plan)
+            return "Sent to \(agent.displayName):\n\(prompt)\n\nDraft:\n\(text)"
         },
         Action("repo_wizard_run", "Create a repository", "Create a local repository with its first commit and generated files; with `publish` also create it on the provider, push it and apply the ruleset.", tier: .write, repo: false,
                params: wizardParams, trace: .catalog(Row.initRepo)) { a in
@@ -81,7 +96,16 @@ extension Actions {
             }
             plan.ruleset = a.string("ruleset").flatMap(RulesetPreset.init(rawValue:))
             let res = try await RepoWizard(provider: provider).run(plan)
-            return "Created \(res.repo.url.path)" + (res.remote.map { "\nRemote: \($0.htmlURL)" } ?? "") + "\nFiles: " + res.written.joined(separator: ", ")
+            var out = "Created \(res.repo.url.path)" + (res.remote.map { "\nRemote: \($0.htmlURL)" } ?? "") + "\nFiles: " + res.written.joined(separator: ", ")
+            if a.bool("run_ci") {
+                let tail = Locked<[String]>([])
+                let outcome = try await LocalCI().run(folder: res.repo.url, stack: plan.stack, provider: provider?.kind ?? .github) { l in
+                    tail.withLock { $0.append(l); if $0.count > 40 { $0.removeFirst() } }
+                }
+                out += "\n" + outcome.summary
+                if outcome == .failed { out += "\n" + tail.value.joined(separator: "\n") }
+            }
+            return out
         },
     ]
 
@@ -92,6 +116,9 @@ extension Actions {
         .string("license", "SPDX licence id, e.g. Apache-2.0", maxLength: 100), .boolean("starter_ci", "Add a starter CI workflow"),
         .boolean("publish", "Create it on the provider and push"), .string("provider", "Provider for `publish` (default github)", choices: ["github", "gitlab", "bitbucket"]),
         .string("ruleset", "Protection preset to apply after publishing", choices: RulesetPreset.allCases.map(\.rawValue)),
+        .string("dependencies", "Dependency update config: dependabot (GitHub) or renovate", choices: ["dependabot", "renovate"]),
+        .string("readme_text", "A reviewed README to write instead of the template", maxLength: 20000),
+        .boolean("run_ci", "Run the starter CI locally with act (preview: only say whether it can)"),
     ]
 
     static func wizardPlan(_ a: ActionArgs, publish: Bool) throws -> RepoWizardPlan {
@@ -103,6 +130,8 @@ extension Actions {
         p.license = a.string("license")
         p.starterCI = a.bool("starter_ci")
         p.publish = publish
+        p.readmeText = a.string("readme_text")
+        if let d = a.string("dependencies").flatMap(RepoWizardPlan.Extra.init(rawValue:)) { p.extras.insert(d) }
         return p
     }
 
@@ -152,7 +181,7 @@ extension Actions {
             var req = CIRunRequest(repoPath: r.url.path, workflowFile: a.string("workflow"), job: a.string("job"), event: a.string("event") ?? "push")
             req.dryRun = false
             let runner: CIRunner
-            if let s = a.string("server"), let cfg = CIServerStore.load().first(where: { $0.name == s }), let rr = cfg.runner() { runner = rr } else { runner = ActRunner() }
+            if let s = a.string("server"), let cfg = CIServerStore.load().first(where: { $0.name == s }), let rr = cfg.runner() { runner = rr } else { runner = ActRunner(); req = ActRunner.mapped(req, macOnHost: false) }   // an agent's run stays in containers
             var log: [String] = [], ok = false
             for try await e in runner.run(req) { switch e { case .log(let l): log.append(l); case .finished(let s): ok = s } }
             return (ok ? "PASSED" : "FAILED") + "\n" + log.suffix(80).joined(separator: "\n")

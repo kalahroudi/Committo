@@ -63,6 +63,8 @@ public final class CIServer: Sendable {
             do {
                 let dir = try await checkout(run.request.repoPath, ref: run.ref) { self.sendChunk(c, $0 + "\n") }
                 var req = run.request; req.repoPath = dir.path
+                req.platforms = nil   // never take runner mappings from the network
+                req = ActRunner.mapped(req, macOnHost: false)
                 var ok = false
                 for try await e in ActRunner().run(req) { switch e { case .log(let l): sendChunk(c, l + "\n"); case .finished(let s): ok = s } }
                 code = ok ? 0 : 1

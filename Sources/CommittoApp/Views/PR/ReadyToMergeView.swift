@@ -184,7 +184,7 @@ struct ReadyToMergeCard: View {
                 let dir = try await repo.scratchWorktree(at: pr.headSHA)
                 var lines: [String] = []
                 do {
-                    for try await e in ActRunner().run(CIRunRequest(repoPath: dir.path, event: "pull_request")) {
+                    for try await e in ActRunner().run(ActRunner.mapped(CIRunRequest(repoPath: dir.path, event: "pull_request"), macOnHost: false)) {
                         switch e {
                         case .log(let l): lines.append(l); if lines.count > 200 { lines.removeFirst() }
                         case .finished(let ok): if !Task.isCancelled { ciPassed = ok }
