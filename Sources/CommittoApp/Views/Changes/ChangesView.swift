@@ -3,10 +3,19 @@ import CommittoCore
 
 struct ChangesView: View {
     @Environment(AppModel.self) var model
-    @State private var selected: FileChange?
+    @State private var selection = Set<String>()
+    /// The one selected change, whose diff is shown; nil when none or several are selected.
+    private var selected: FileChange? { let c = selectedChanges; return c.count == 1 ? c.first : nil }
+    private var selectedChanges: [FileChange] { model.status.changes.filter { selection.contains($0.id) } }
+    /// Paths git can stash among `changes` (conflicted files can't be).
+    private func stashable(_ changes: [FileChange]) -> [String] {
+        Array(Set(changes.filter { $0.kind != .conflicted }.map(\.path))).sorted()
+    }
     @State private var diff: FileDiff?
     @State private var loadingDiff = false
     @State private var confirmDiscard: FileChange?
+    @State private var restoring: Stash?
+    @State private var dropping: Stash?
     @AppStorage("changesAsTree") private var asTree = false
     @State private var collapsed: [Bool: Set<String>] = [:]
 
@@ -16,6 +25,10 @@ struct ChangesView: View {
                 ColumnHeader(title: "Changes", subtitle: changesSubtitle, symbol: Pane.changes.symbol) {
                     IconButton(symbol: asTree ? "list.bullet" : "folder", help: asTree ? "Show as a flat list" : "Show as a folder tree") { asTree.toggle() }
                     if !model.status.isClean {
+                        let all = Set(model.status.changes.map(\.id))
+                        IconButton(symbol: selection == all ? "checklist.unchecked" : "checklist.checked", help: selection == all ? "Select none" : "Select all files (⌘A)") { selection = selection == all ? [] : all }
+                        ActionButton(title: "Stash", symbol: "tray.and.arrow.down", key: "stash",
+                                     help: selectedChanges.isEmpty ? "Stash all changes…" : "Stash the selected files…", showTitle: false) { model.openStash(stashable(selectedChanges)) }
                         ActionButton(title: "Stage all", symbol: "plus.circle", key: "stage-all", help: "Stage all changes", showTitle: false) { model.stageAllWithProgress() }
                     }
                 }
@@ -23,10 +36,11 @@ struct ChangesView: View {
                 Group {
                     if model.loading { LoadingState(title: "Reading changes…") }
                     else {
-                        List(selection: Binding(get: { selected?.id }, set: { id in selected = model.status.changes.first { $0.id == id } })) {
+                        List(selection: $selection) {
                             conflictSection
                             fileSection("Staged", model.status.staged, staged: true, total: model.status.stagedTotal)
                             fileSection("Changes", model.status.unstaged.filter { $0.kind != .conflicted }, staged: false, total: model.status.unstagedTotal - model.status.conflictedTotal)
+                            stashSection
                         }.listStyle(.inset).scrollContentBackground(.hidden)
                     }
                 }.frame(maxHeight: .infinity)
@@ -34,13 +48,25 @@ struct ChangesView: View {
             }
         } detail: {
             Group {
-                if loadingDiff && diff == nil { LoadingState(title: "Loading diff…") }
+                if selectedChanges.count > 1 { selectionDetail }
+                else if loadingDiff && diff == nil { LoadingState(title: "Loading diff…") }
                 else if let diff { DiffView(diff: diff, staged: selected?.staged ?? false, imagePlace: (selected?.staged ?? false) ? .staged : .unstaged) }
                 else if let f = selected, f.kind == .conflicted { ConflictDetail(path: f.path) }
                 else { EmptyState(symbol: "doc.text.magnifyingglass", title: model.status.isClean ? "Working tree clean" : "Select a file",
                                   message: model.status.isClean ? "Nothing to commit." : "Pick a change to see its diff.") }
             }
         }
+        .confirmationDialog("Restore “\(restoring?.message ?? "")”?",
+                            isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { s in
+            Button("Restore and keep stash") { model.applyStash(s, pop: false) }
+            Button("Restore and delete stash") { model.applyStash(s, pop: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Puts the changes back into your working copy. If they conflict, the stash is kept either way.") }
+        .confirmationDialog("Delete “\(dropping?.message ?? "")”?",
+                            isPresented: Binding(get: { dropping != nil }, set: { if !$0 { dropping = nil } }), titleVisibility: .visible, presenting: dropping) { s in
+            Button("Delete stash", role: .destructive) { model.dropStash(s) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Its changes are not restored. This can't be undone from the app.") }
         .task(id: "\(selected?.id ?? "")#\(model.statusVersion)") { await load() }
         .onChange(of: selected?.path, initial: true) { _, p in model.selectedFile = p }
         .confirmationDialog("Discard changes to \(confirmDiscard.map { ($0.path as NSString).lastPathComponent } ?? "")?",
@@ -49,6 +75,30 @@ struct ChangesView: View {
                 if let f = confirmDiscard { model.perform("Discarding \((f.path as NSString).lastPathComponent)", key: "discard:\(f.path)") { try await $0.discard([f.path], untracked: f.kind == .untracked) } }
             }
         } message: { Text(confirmDiscard?.kind == .untracked ? "The new file is deleted from disk." : "Your edits to this file are lost. This can't be undone.") }
+    }
+
+    var selectionDetail: some View {
+        let changes = selectedChanges
+        let toStage = changes.filter { !$0.staged && $0.kind != .conflicted }.map(\.path)
+        let toUnstage = changes.filter(\.staged).map(\.path)
+        let toStash = stashable(changes)
+        return VStack(spacing: 14) {
+            Image(systemName: "checklist").font(.system(size: 34, weight: .light)).foregroundStyle(.secondary)
+            Text("\(changes.count) files selected").font(.headline)
+            HStack(spacing: 10) {
+                if !toStash.isEmpty {
+                    ActionButton(title: "Stash \(toStash.count)…", symbol: "tray.and.arrow.down", key: "stash", help: "Stash the selected files", prominent: true) { model.openStash(toStash) }
+                }
+                if !toStage.isEmpty {
+                    ActionButton(title: "Stage \(toStage.count)", symbol: "plus.circle", key: "stage-selected") {
+                        model.perform("Staging", key: "stage-selected") { try await $0.stage(toStage) } }
+                }
+                if !toUnstage.isEmpty {
+                    ActionButton(title: "Unstage \(toUnstage.count)", symbol: "minus.circle", key: "unstage-selected") {
+                        model.perform("Unstaging", key: "unstage-selected") { try await $0.unstage(toUnstage) } }
+                }
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     var changesSubtitle: String {
@@ -66,6 +116,29 @@ struct ChangesView: View {
             Spacer()
             ActionButton(title: "Stage all", symbol: "plus.circle", key: "stage-all", help: "Stage all changes", showTitle: false) { model.stageAllWithProgress() }
         }.padding(10).background(Color.blue.opacity(0.1))
+    }
+
+    /// Saved stashes, so what was put away from Changes can be brought back from here.
+    @ViewBuilder var stashSection: some View {
+        if !model.stashes.isEmpty {
+            SwiftUI.Section {
+                ForEach(model.stashes) { s in
+                    HStack(spacing: 8) {
+                        Image(systemName: "tray.full").foregroundStyle(.secondary).frame(width: 16)
+                        Text(s.message).lineLimit(1)
+                        Spacer()
+                        RowAction(symbol: "tray.and.arrow.up", help: "Restore…", key: model.stashKey(s)) { restoring = s }
+                        RowAction(symbol: "trash", help: "Delete stash…", key: model.stashKey(s)) { dropping = s }
+                    }.selectionDisabled()
+                    .contextMenu {
+                        Button("Restore and keep stash", systemImage: "tray.and.arrow.up") { model.applyStash(s, pop: false) }
+                        Button("Restore and delete stash", systemImage: "arrow.up.bin") { model.applyStash(s, pop: true) }
+                        Divider()
+                        Button("Delete stash…", systemImage: "trash", role: .destructive) { dropping = s }
+                    }
+                }
+            } header: { Text("Stashes · \(model.stashes.count)") }
+        }
     }
 
     @ViewBuilder var conflictSection: some View {
@@ -141,6 +214,13 @@ struct ChangesView: View {
                         }
                     }.padding(.leading, CGFloat(row.depth) * 14).tag(f.id)
                     .contextMenu {
+                        if selection.count > 1 && selection.contains(f.id) {
+                            let paths = stashable(selectedChanges)
+                            Button("Stash \(paths.count) selected files…", systemImage: "tray.and.arrow.down") { model.openStash(paths) }
+                            Divider()
+                        } else {
+                            Button("Stash this file…", systemImage: "tray.and.arrow.down") { model.openStash([f.path]) }
+                        }
                         Button(staged ? "Unstage" : "Stage") { model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) } }
                         if !staged { Button("Discard changes…", role: .destructive) { confirmDiscard = f } }
                         if model.resolvedConflicts.contains(f.path) {

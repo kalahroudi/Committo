@@ -6,6 +6,12 @@ import CommittoCore
 extension AppModel {
     func stashKey(_ s: Stash) -> String { "stash:\(s.hash)" }
 
+    /// Opens the stash sheet, with only `paths` ticked when given.
+    func openStash(_ paths: [String] = []) {
+        stashPreselect = Set(paths)
+        showStash = true
+    }
+
     func saveStash(message: String? = nil, includeUntracked: Bool = true, keepIndex: Bool = false, paths: [String] = [], onSuccess: (@MainActor () -> Void)? = nil) {
         let what = paths.isEmpty ? "Changes stashed" : "Stashed \(paths.count) file\(paths.count == 1 ? "" : "s")"
         perform("Stashing", key: "stash", success: what, onSuccess: onSuccess) {

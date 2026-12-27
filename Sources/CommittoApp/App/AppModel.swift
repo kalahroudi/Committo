@@ -54,6 +54,7 @@ final class AppModel {
     /// New repository wizard (SPEC §6).
     var showNewRepo = false
     var showStash = false
+    var stashPreselect = Set<String>()
     /// Repository tool sheets (add / remove submodule, orphan branch, maintenance, sparse checkout, LFS clean-up).
     var repoTool: RepoToolSheet?
     /// Last result of each maintenance task in the open repository.
