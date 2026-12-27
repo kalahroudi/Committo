@@ -8,7 +8,10 @@ public struct RepoCounts: Codable, Hashable, Sendable {
     /// The newest CI run on the default branch failed.
     public var ciFailing: Bool
     public var fetchedAt: Date
-    public init(openPRs: Int, openIssues: Int, awaitingReview: Int = 0, ciFailing: Bool = false, fetchedAt: Date = Date()) {
+    /// When pull requests and issues of the last 30 days were last updated (nil in caches written before this existed).
+    public var events: [Date]?
+    public init(openPRs: Int, openIssues: Int, awaitingReview: Int = 0, ciFailing: Bool = false, fetchedAt: Date = Date(), events: [Date]? = nil) {
+        self.events = events
         self.openPRs = openPRs; self.openIssues = openIssues; self.awaitingReview = awaitingReview; self.ciFailing = ciFailing; self.fetchedAt = fetchedAt
     }
 }
@@ -33,7 +36,10 @@ extension GitHubProvider: RepoCounting {
         if let branch = info["default_branch"]?.string {
             failing = (try? await runs(repo: repo, branch: branch, limit: 1))?.first?.state == .failure
         }
-        return RepoCounts(openPRs: total, openIssues: issues, awaitingReview: waiting, ciFailing: failing)
+        // GitHub's issues list includes pull requests.
+        let since = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-RepoActivity.window))
+        let events = (try? await HTTP.json(request("/repos/\(repo)/issues?state=all&per_page=100&since=\(since)")))?.array?.map { HTTP.date($0["updated_at"]?.string) }
+        return RepoCounts(openPRs: total, openIssues: issues, awaitingReview: waiting, ciFailing: failing, events: events)
     }
 }
 
@@ -46,7 +52,13 @@ extension GitLabProvider: RepoCounting {
         if let branch = info["default_branch"]?.string {
             failing = (try? await runs(repo: repo, branch: branch, limit: 1))?.first?.state == .failure
         }
-        return RepoCounts(openPRs: mrs.count, openIssues: info["open_issues_count"]?.int ?? 0, awaitingReview: waiting, ciFailing: failing)
+        let since = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-RepoActivity.window))
+        var events: [Date] = []
+        for kind in ["issues", "merge_requests"] {
+            let list = try? await HTTP.json(request("/projects/\(enc(repo))/\(kind)?per_page=100&updated_after=\(since)"))
+            events += list?.array?.map { HTTP.date($0["updated_at"]?.string) } ?? []
+        }
+        return RepoCounts(openPRs: mrs.count, openIssues: info["open_issues_count"]?.int ?? 0, awaitingReview: waiting, ciFailing: failing, events: events)
     }
 }
 

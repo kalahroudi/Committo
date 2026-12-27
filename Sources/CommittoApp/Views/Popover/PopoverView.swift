@@ -4,13 +4,14 @@ import CommittoCore
 struct PopoverView: View {
     @Environment(AppModel.self) var model
     @State private var query = ""
-    @State private var counters = CounterModel()
+    private var counters: CounterModel { .shared }
 
-    /// The repositories with the newest commits; only these are asked for counts.
-    var mostActive: [RepoSummary] { Array(model.recents.sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) }.prefix(6)) }
+    var ranked: [RepoSummary] { counters.ranked(model.recents) }
+    /// Only the most active repositories are asked for counts.
+    var mostActive: [RepoSummary] { Array(ranked.prefix(CounterModel.watched)) }
 
     var filtered: [RepoSummary] {
-        query.isEmpty ? model.recents : model.recents.filter { $0.repo.name.localizedCaseInsensitiveContains(query) || $0.branch.localizedCaseInsensitiveContains(query) }
+        query.isEmpty ? ranked : ranked.filter { $0.repo.name.localizedCaseInsensitiveContains(query) || $0.branch.localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
@@ -20,10 +21,9 @@ struct PopoverView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     quickActions
-                    if model.lens.contains(where: \.isLive) || !model.lens.isEmpty { lensStrip }
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text("RECENT")
+                            Text("MOST ACTIVE")
                             Spacer()
                             let shown = mostActive.compactMap { counters.counts[$0.repo.url.path] }
                             if !shown.isEmpty {
@@ -33,15 +33,25 @@ struct PopoverView: View {
                         if filtered.isEmpty {
                             Text(query.isEmpty ? "No repositories yet — open or clone one." : "No matches").font(.callout).foregroundStyle(.secondary).padding(.vertical, 20).frame(maxWidth: .infinity)
                         }
-                        ForEach(filtered) { RepoRow(summary: $0, counts: counters.counts[$0.repo.url.path]) }
+                        ForEach(filtered) { r in
+                            RepoRow(summary: r, counts: counters.counts[r.repo.url.path], activity: counters.sparkline(r.repo.url.path),
+                                    ciFailed: AmbientCI.shared.items(in: r.repo.url.path).contains { $0.state == .failure })
+                        }
                     }
+                    let runs = AmbientCI.shared.items, live = model.lens.filter(\.isLive)
+                    if !runs.isEmpty || !live.isEmpty { LiveNowCard(runs: runs, agents: live) }
+                    else if !model.lens.isEmpty { lensStrip }
                 }.padding(14)
             }
             footer
         }
         .frame(width: 400, height: 560)
         .background(.ultraThinMaterial)
-        .onAppear { Task { await counters.refresh(mostActive, maxAge: 30) } }
+        .onAppear { Task {
+            await counters.loadActivity(model.recents)
+            await counters.refresh(mostActive, maxAge: 30)
+            await AmbientCI.shared.poll(await AppModel.watchedCIPaths(), eager: true)
+        } }
         .task(id: mostActive.map(\.id)) {
             while !Task.isCancelled {
                 await counters.refresh(mostActive, maxAge: 300)
@@ -129,6 +139,8 @@ struct RepoRow: View {
     @Environment(AppModel.self) var model
     let summary: RepoSummary
     var counts: RepoCounts?
+    var activity: [Int] = []
+    var ciFailed = false
     @State private var hover = false
     var body: some View {
         HStack(spacing: 10) {
@@ -147,9 +159,11 @@ struct RepoRow: View {
                 IconButton(symbol: "folder", help: "Reveal in Finder") { model.reveal(summary.repo.url) }
             } else {
                 SyncBadge(ahead: summary.ahead, behind: summary.behind)
+                if !activity.isEmpty { Sparkline(values: activity) }
                 if let c = counts {
-                    counter(c.openPRs, symbol: "arrow.triangle.pull", tint: c.ciFailing ? .red : c.awaitingReview > 0 ? Theme.accent : .secondary, mode: .pulls,
-                            help: "\(c.openPRs) open pull requests" + (c.awaitingReview > 0 ? ", \(c.awaitingReview) awaiting your review" : "") + (c.ciFailing ? ", CI failing" : ""))
+                    let failing = c.ciFailing || ciFailed
+                    counter(c.openPRs, symbol: "arrow.triangle.pull", tint: failing ? .red : c.awaitingReview > 0 ? Theme.accent : .secondary, mode: .pulls,
+                            help: "\(c.openPRs) open pull requests" + (c.awaitingReview > 0 ? ", \(c.awaitingReview) awaiting your review" : "") + (failing ? ", CI failing" : ""))
                     counter(c.openIssues, symbol: "smallcircle.filled.circle", tint: .secondary, mode: .issues, help: "\(c.openIssues) open issues")
                 }
             }
