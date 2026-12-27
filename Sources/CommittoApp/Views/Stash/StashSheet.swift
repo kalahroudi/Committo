@@ -24,7 +24,7 @@ struct StashSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Stash changes").font(.title3.weight(.semibold))
-            Text("Saves your changes on \(model.status.branch) and cleans the working copy. Apply them again from Branches → Stashes.")
+            Text("Saves your changes on \(model.status.branch) and cleans the working copy. Apply them again from Changes, under Stashes.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             TextField("Message (optional)", text: $message).textFieldStyle(.roundedBorder).focused($focused).onSubmit(save)
             VStack(alignment: .leading, spacing: 8) {
@@ -48,7 +48,10 @@ struct StashSheet: View {
             }
         }
         .padding(20).frame(width: 480)
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            if !model.stashPreselect.isEmpty { chosen = model.stashPreselect; onlySelected = true; model.stashPreselect = [] }
+        }
     }
 
     var picker: some View {
