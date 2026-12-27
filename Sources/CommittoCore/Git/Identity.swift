@@ -67,6 +67,12 @@ public struct IdentityProfiles: Codable, Sendable, Equatable {
     public var profiles: [IdentityProfile] = []
     public init(_ profiles: [IdentityProfile] = []) { self.profiles = profiles }
     public init(data: Data?) { self = data.flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self() }
+    /// The app's saved profiles, also from `committo mcp`, whose own preferences domain is a different one.
+    public static func stored() -> IdentityProfiles {
+        let app = "app.committo.mac"
+        let defaults = Bundle.main.bundleIdentifier == app ? UserDefaults.standard : UserDefaults(suiteName: app)
+        return IdentityProfiles(data: defaults?.data(forKey: "identityProfiles"))
+    }
     public func encoded() -> Data { (try? JSONEncoder().encode(self)) ?? Data() }
 
     public mutating func upsert(_ p: IdentityProfile) {

@@ -19,6 +19,9 @@ public struct CIRunRequest: Codable, Sendable {
     public var platforms: [String]? = nil
     /// Run containers in the Mac's own architecture instead of emulating amd64. For workflows that don't care.
     public var nativeArchitecture: Bool? = nil
+    /// Someone else's code or an unattended run (PR card, agent, LAN runner): nothing may execute outside a container.
+    /// Set it through `ActRunner.contained`.
+    public var contained: Bool? = nil
     public init(repoPath: String, workflowFile: String? = nil, job: String? = nil, event: String = "push", dryRun: Bool = false) {
         self.repoPath = repoPath; self.workflowFile = workflowFile; self.job = job; self.event = event; self.dryRun = dryRun
     }
@@ -49,33 +52,24 @@ public struct ActRunner: CIRunner {
     public static func platforms(workflows: [String], macOnHost: Bool, hasUserConfig: Bool) -> [String] {
         let text = workflows.joined(separator: "\n").split(separator: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }.joined(separator: "\n")
-        func labels(_ pattern: String) -> [String] {
-            guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
-            let all = re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
-            return Array(Set(all)).sorted()
-        }
         var out: [String] = []
         if !hasUserConfig {
             // ubuntu-latest is always named: one mapping is enough to keep act from asking.
-            for l in Set(labels("ubuntu-(latest|[0-9]{2}\\.[0-9]{2})") + ["ubuntu-latest"]).sorted() {
+            for l in Set(labels("ubuntu-(latest|[0-9]{2}\\.[0-9]{2})", in: text) + ["ubuntu-latest"]).sorted() {
                 let tag = ["ubuntu-22.04", "ubuntu-24.04"].contains(l) ? "act-" + l.dropFirst("ubuntu-".count) : "act-latest"
                 out.append("\(l)=catthehacker/ubuntu:\(tag)")
             }
         }
         #if os(macOS)
-        if macOnHost { out += labels("macos-(latest|[0-9]+)(-(xlarge|large|intel))?").map { "\($0)=-self-hosted" } }
+        if macOnHost { out += macLabels(in: text).map { "\($0)=-self-hosted" } }
         #endif
         return out
     }
 
     /// The request with `platforms` filled in from the workflow files it will run.
     public static func mapped(_ req: CIRunRequest, macOnHost: Bool, hasUserConfig: Bool = ActRunner.userConfigExists()) -> CIRunRequest {
-        let dir = URL(fileURLWithPath: req.repoPath).appendingPathComponent(".github/workflows")
-        let files = req.workflowFile.map { [$0] } ?? ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
-            .filter { $0.hasSuffix(".yml") || $0.hasSuffix(".yaml") }
-        let texts = files.compactMap { try? String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
         var r = req
-        let p = platforms(workflows: texts, macOnHost: macOnHost, hasUserConfig: hasUserConfig)
+        let p = platforms(workflows: workflowTexts(req), macOnHost: macOnHost, hasUserConfig: hasUserConfig)
         r.platforms = p.isEmpty ? nil : p
         return r
     }
@@ -108,6 +102,66 @@ public struct ActRunner: CIRunner {
         return mapped(r, macOnHost: true, hasUserConfig: hasUserConfig)
     }
 
+    /// The run for code the user didn't choose to execute on this Mac (the PR card, agents, the LAN runner). Containers in
+    /// the Mac's own architecture like `forThisMac`, but macOS jobs are never mapped to the host, so they are skipped and
+    /// the run fails. Also overrides any `-self-hosted` mapping in the user's act config, which would run on the host.
+    public static func contained(_ req: CIRunRequest, hasUserConfig: Bool = ActRunner.userConfigExists(), userConfig: String = ActRunner.userConfigText()) -> CIRunRequest {
+        var r = req
+        r.contained = true; r.nativeArchitecture = true; r.platforms = nil
+        r = mapped(r, macOnHost: false, hasUserConfig: hasUserConfig)
+        let text = workflowTexts(r).joined(separator: "\n")
+        let hostLabels = userConfig.split(whereSeparator: \.isWhitespace).compactMap { t -> String? in
+            guard t.hasSuffix("=-self-hosted") else { return nil }
+            var l = t.dropLast("=-self-hosted".count)
+            for flag in ["--platform=", "-P=", "-P"] where l.hasPrefix(flag) { l = l.dropFirst(flag.count) }
+            return String(l)
+        }
+        var blocked = Set(macLabels(in: text) + ["macos-latest", "self-hosted"])
+        var out = r.platforms ?? []
+        for l in hostLabels {
+            if l.hasPrefix("ubuntu-") { out.append("\(l)=catthehacker/ubuntu:act-latest") } else { blocked.insert(l) }
+        }
+        out += blocked.sorted().map { "\($0)=" }   // an empty image makes act skip the job
+        r.platforms = out
+        return r
+    }
+
+    public static func userConfigText() -> String {
+        let home = NSHomeDirectory()
+        let paths = ["\(home)/.actrc", "\(home)/.config/act/actrc", "\(home)/Library/Application Support/act/actrc"]
+            + (ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { ["\($0)/act/actrc"] } ?? [])
+        return paths.compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }.joined(separator: "\n")
+    }
+
+    static func macLabels(in text: String) -> [String] { labels("macos-(latest|[0-9]+)(-(xlarge|large|intel))?", in: text) }
+
+    static func labels(_ pattern: String, in text: String) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return Array(Set(re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } })).sorted()
+    }
+
+    static func workflowTexts(_ req: CIRunRequest) -> [String] {
+        let dir = URL(fileURLWithPath: req.repoPath).appendingPathComponent(".github/workflows")
+        let files = req.workflowFile.map { [$0] } ?? ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { $0.hasSuffix(".yml") || $0.hasSuffix(".yaml") }
+        return files.compactMap { try? String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+    }
+
+    /// Why an act run that exited 0 is still not a pass: it skipped a job, or ran none at all.
+    static func notAPass(skipped: Bool, ran: Bool, dryRun: Bool) -> String? {
+        if skipped { return "Not a pass: act skipped a job it can't run here (macOS and Windows runners need a real machine)." }
+        if !ran && !dryRun { return "Not a pass: no job ran." }
+        return nil
+    }
+
+    /// Values that would be read by act as options (and could map a job to the host).
+    static func optionLike(_ req: CIRunRequest) -> String? {
+        if req.event.isEmpty || req.event.hasPrefix("-") { return "Invalid event name." }
+        if req.job?.hasPrefix("-") == true { return "Invalid job id." }
+        if let f = req.workflowFile, f.hasPrefix("-") || f.contains("/") { return "Invalid workflow file name." }
+        return nil
+    }
+
     public static var dockerRunning: Bool { Shell.which("docker") != nil && FileManager.default.fileExists(atPath: "/var/run/docker.sock") || FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.docker/run/docker.sock") }
 
     public func workflows(in repo: URL) async throws -> [Workflow] {
@@ -132,9 +186,14 @@ public struct ActRunner: CIRunner {
         }
     }
 
-    public func run(_ req: CIRunRequest) -> AsyncThrowingStream<CIEvent, Error> {
+    /// The act command line. A contained run names the repository with `-C` so act can be started from an empty directory:
+    /// act reads `.actrc` from its working directory, and a PR's own `.actrc` must not add options.
+    static func arguments(_ req: CIRunRequest) -> [String] {
+        let contained = req.contained == true
+        let workflows = (contained ? req.repoPath + "/" : "") + ".github/workflows"
         var args = [req.event]
-        if let f = req.workflowFile { args += ["-W", ".github/workflows/\(f)"] }
+        if contained { args += ["-C", req.repoPath] }
+        if let f = req.workflowFile { args += ["-W", "\(workflows)/\(f)"] } else if contained { args += ["-W", workflows] }
         if let j = req.job { args += ["-j", j] }
         if req.dryRun { args.append("-n") }
         for p in req.platforms ?? [] { args += ["-P", p] }
@@ -143,13 +202,35 @@ public struct ActRunner: CIRunner {
         args += ["--container-architecture", req.nativeArchitecture == true ? "linux/arm64" : "linux/amd64"]
         #endif
         for (k, _) in req.secrets { args += ["-s", k] }     // value comes from env, never argv
-        let argv = args
+        return args
+    }
+
+    public func run(_ req: CIRunRequest) -> AsyncThrowingStream<CIEvent, Error> {
+        let argv = Self.arguments(req)
         return AsyncThrowingStream { cont in
             let t = Task {
+                if let problem = Self.optionLike(req) { cont.yield(.log(problem)); cont.yield(.finished(success: false)); cont.finish(); return }
                 let docker = await Self.dockerOverride()
-                let lines = Shell.stream("act", argv + docker.args, cwd: URL(fileURLWithPath: req.repoPath), env: docker.env.merging(req.secrets) { _, s in s })
-                do { for try await l in lines { cont.yield(.log(l)) }; cont.yield(.finished(success: true)); cont.finish() }
-                catch { cont.yield(.finished(success: false)); cont.finish() }
+                var cwd = URL(fileURLWithPath: req.repoPath), scratch: URL?
+                if req.contained == true {
+                    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("committo-act-\(UUID().uuidString)")
+                    do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false) }
+                    catch { cont.finish(throwing: error); return }
+                    cwd = dir; scratch = dir
+                }
+                defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
+                let lines = Shell.stream("act", argv + docker.args, cwd: cwd, env: docker.env.merging(req.secrets) { _, s in s })
+                var skipped = false, ran = false
+                do {
+                    for try await l in lines {
+                        if l.contains("Skipping unsupported platform") { skipped = true }
+                        if l.contains("Job succeeded") { ran = true }
+                        cont.yield(.log(l))
+                    }
+                    let problem = Self.notAPass(skipped: skipped, ran: ran, dryRun: req.dryRun)
+                    if let problem { cont.yield(.log(problem)) }
+                    cont.yield(.finished(success: problem == nil)); cont.finish()
+                } catch { cont.yield(.finished(success: false)); cont.finish() }
             }
             cont.onTermination = { _ in t.cancel() }
         }
