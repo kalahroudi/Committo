@@ -24,6 +24,7 @@ struct MainWindow: View {
             .toolbar { toolbar }
         }
         .sheet(isPresented: $model.showPalette) { CommandPalette() }
+        .sheet(item: $model.registryForm) { ActionFormSheet(entry: $0) }
         .sheet(isPresented: $model.showClone) { CloneSheet() }
         .sheet(isPresented: $model.showNewRepo) { NewRepoSheet() }
         .sheet(isPresented: $model.showStash) { StashSheet() }
@@ -106,6 +107,7 @@ struct MainWindow: View {
                          help: "Stash changes: message, new files, only some files…", enabled: !model.status.isClean, showTitle: false) { model.showStash = true }
             ActionButton(title: "Undo", symbol: "arrow.uturn.backward", key: "undo", help: "Undo the last change to history (⌥⌘Z)", showTitle: false) { model.undo() }
             UndoHistoryMenu()
+            RegistryActionsMenu()
             ActionButton(title: "Command Palette", symbol: "command", key: "palette", help: "Do anything by typing (⌘K)", showTitle: false) { model.showPalette = true }
             Menu {
                 Button("Sync with upstream…", systemImage: "arrow.triangle.merge") { model.forkSheet = .sync }

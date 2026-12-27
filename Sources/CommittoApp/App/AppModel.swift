@@ -49,6 +49,7 @@ final class AppModel {
     /// Bumped on memory pressure, so views holding their own caches (file history) can drop them.
     var memoryPressureCount = 0
     var showPalette = false
+    var registryForm: PaletteEntry?
     var showClone = false
     /// New repository wizard (SPEC §6).
     var showNewRepo = false
