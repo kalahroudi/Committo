@@ -69,6 +69,10 @@ final class AppModel {
     var accounts: [Account] = AccountStore.shared.all()
     /// Set by the popover's counters; the pull request pane takes it and clears it.
     var requestedPullMode: PRIssueMode?
+    /// Set from the ambient CI status; the CI pane takes it and clears it.
+    var requestedCIRun: CIActivity?
+    /// The CI pane's state, kept here so a run and its output survive switching panes.
+    let ci = CIModel()
     var registry = AgentRegistry()
     var selectedAgentID: String = UserDefaults.standard.string(forKey: "agentID") ?? "claude-code" { didSet { UserDefaults.standard.set(selectedAgentID, forKey: "agentID") } }
     var openMainWindow: (() -> Void)?

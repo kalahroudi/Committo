@@ -219,6 +219,9 @@ public struct ActRunner: CIRunner {
                     cwd = dir; scratch = dir
                 }
                 defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
+                let tracked = req.dryRun ? nil : await CIRunMonitor.shared.begin(req, runner: "This Mac")
+                // Recorded before the stream finishes, because finishing it cancels this task.
+                func record(_ passed: Bool) { if let tracked { CIRunMonitor.shared.finish(tracked, Task.isCancelled ? .cancelled : passed ? .success : .failure) } }
                 let lines = Shell.stream("act", argv + docker.args, cwd: cwd, env: docker.env.merging(req.secrets) { _, s in s })
                 var skipped = false, ran = false
                 do {
@@ -229,8 +232,9 @@ public struct ActRunner: CIRunner {
                     }
                     let problem = Self.notAPass(skipped: skipped, ran: ran, dryRun: req.dryRun)
                     if let problem { cont.yield(.log(problem)) }
+                    record(problem == nil)
                     cont.yield(.finished(success: problem == nil)); cont.finish()
-                } catch { cont.yield(.finished(success: false)); cont.finish() }
+                } catch { record(false); cont.yield(.finished(success: false)); cont.finish() }
             }
             cont.onTermination = { _ in t.cancel() }
         }
@@ -265,6 +269,8 @@ public struct RemoteCIRunner: CIRunner {
     public func run(_ req: CIRunRequest) -> AsyncThrowingStream<CIEvent, Error> {
         AsyncThrowingStream { cont in
             let t = Task {
+                var tracked: String?
+                func record(_ passed: Bool) { if let tracked { CIRunMonitor.shared.finish(tracked, Task.isCancelled ? .cancelled : passed ? .success : .failure) } }
                 do {
                     let repo = GitRepository(url: URL(fileURLWithPath: req.repoPath))
                     guard let remote = await repo.remoteURL() else { throw ProviderError(message: "Repo has no origin remote") }
@@ -272,6 +278,7 @@ public struct RemoteCIRunner: CIRunner {
                     var wire = req; wire.repoPath = remote; wire.secrets = [:]
                     let body = try JSONEncoder().encode(RemoteRun(request: wire, ref: ref))
                     var ok = false
+                    if !req.dryRun { tracked = await CIRunMonitor.shared.begin(req, runner: name) }
                     func handle(_ line: String) { if line.hasPrefix("::committo-exit::") { ok = line.hasSuffix("0") } else { cont.yield(.log(line)) } }
                     #if canImport(FoundationNetworking)
                     let (data, resp) = try await URLSession.shared.data(for: request("v1/runs", method: "POST", body: body))   // no live streaming on Linux
@@ -282,8 +289,9 @@ public struct RemoteCIRunner: CIRunner {
                     if let h = resp as? HTTPURLResponse, h.statusCode != 200 { throw ProviderError(message: "Runner replied HTTP \(h.statusCode)") }
                     for try await line in bytes.lines { handle(line) }
                     #endif
+                    record(ok)
                     cont.yield(.finished(success: ok)); cont.finish()
-                } catch { cont.finish(throwing: error) }
+                } catch { record(false); cont.finish(throwing: error) }
             }
             cont.onTermination = { _ in t.cancel() }
         }

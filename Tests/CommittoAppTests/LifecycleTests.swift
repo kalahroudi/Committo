@@ -34,4 +34,11 @@ final class LifecycleTests: XCTestCase {
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertNil(weakController, "StatusItemController leaked (timer or popover still retaining it?)")
     }
+
+    /// A template icon follows the menu bar's color by itself; the red failure dot needs a colored image.
+    func testStatusIconStaysATemplateUnlessCIFails() {
+        XCTAssertTrue(StatusItemController.icon(badge: true, spin: 0.5).isTemplate)
+        XCTAssertFalse(StatusItemController.icon(badge: false, failed: true).isTemplate)
+        XCTAssertEqual(StatusItemController.icon(badge: false, spin: 0).accessibilityDescription, "Committo, CI running")
+    }
 }
