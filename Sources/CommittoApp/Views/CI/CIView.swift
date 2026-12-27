@@ -12,12 +12,17 @@ final class CIModel {
     var servers: [CIServerConfig] = CIServerStore.load()
     var discovered: [CIDiscovery.Found] = []
     var selectedRunner = "local"          // "local", "hosted" or server name
+    /// The repository `log` and `lastResult` belong to.
+    private(set) var repoName = ""
     let hosted = HostedCIModel()
     private let discovery = CIDiscovery()
     private var task: Task<Void, Never>?
 
     func startDiscovery() { discovery.start { [weak self] f in Task { @MainActor in self?.discovered = f } } }
     var runner: CIRunner? { selectedRunner == "local" ? ActRunner() : servers.first { $0.name == selectedRunner }?.runner() }
+
+    /// Output of another repository's finished run does not belong on this one's screen.
+    func forget(unless repo: GitRepository) { if !running && repoName != repo.name { log.removeAll(); lastResult = nil; repoName = repo.name } }
 
     func load(_ repo: GitRepository) async {
         guard ActRunner.isInstalled || selectedRunner != "local" else { workflows = []; return }
@@ -26,7 +31,7 @@ final class CIModel {
     }
     func run(_ w: Workflow?, repo: GitRepository, dry: Bool) {
         guard let runner else { return }
-        log.removeAll(); running = true; lastResult = nil
+        log.removeAll(); running = true; lastResult = nil; repoName = repo.name
         var req = CIRunRequest(repoPath: repo.url.path, workflowFile: w?.file, job: w?.job, dryRun: dry)
         req.event = w?.events.split(separator: ",").first.map(String.init) ?? "push"
         // Run here by the user's own click, so macOS jobs may run on this Mac. A remote runner keeps its own mapping.
@@ -46,7 +51,7 @@ final class CIModel {
 
 struct CIView: View {
     @Environment(AppModel.self) var model
-    @State private var ci = CIModel()
+    private var ci: CIModel { model.ci }
 
     var body: some View {
         Group {
@@ -54,9 +59,23 @@ struct CIView: View {
         }
         .task(id: model.current?.id) {
             ci.startDiscovery()
-            if let r = model.current { await ci.hosted.resolve(r); await ci.load(r) }
+            if let r = model.current { ci.forget(unless: r); await ci.hosted.resolve(r); await ci.load(r) }
             if ci.selectedRunner == "hosted", ci.hosted.name == nil { ci.selectedRunner = "local" }
+            await reveal()
         }
+        .onChange(of: model.requestedCIRun) { Task { await reveal() } }
+    }
+
+    /// Selects the run the ambient status asked for, once its repository is the open one.
+    private func reveal() async {
+        guard let run = model.requestedCIRun, run.repoPath == model.current?.url.path else { return }
+        if let id = run.hostedRunID {
+            guard ci.hosted.name != nil else { return }
+            ci.selectedRunner = "hosted"; ci.hosted.select(run: id)
+        } else {
+            ci.selectedRunner = ci.servers.contains { $0.name == run.runner } ? run.runner : "local"
+        }
+        model.requestedCIRun = nil
     }
 
     var runnerPicker: some View {
@@ -95,7 +114,7 @@ struct CIView: View {
         } detail: {
             VStack(spacing: 0) {
                 HStack { if ci.running { ProgressView().controlSize(.small) } else if let ok = ci.lastResult { Image(systemName: ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(ok ? .green : .red) }
-                    Text(ci.running ? "Running…" : ci.lastResult == nil ? "Output" : ci.lastResult == true ? "Passed" : "Failed").font(.headline); Spacer()
+                    Text(ci.running ? "Running in \(ci.repoName)…" : ci.lastResult == nil ? "Output" : ci.lastResult == true ? "Passed" : "Failed").font(.headline); Spacer()
                     if ci.running { Button("Stop", systemImage: "stop.fill") { ci.stop() } } }.padding(12)
                 Divider()
                 ScrollViewReader { p in

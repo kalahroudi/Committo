@@ -222,6 +222,7 @@ struct Sidebar: View {
             }
             .listStyle(.sidebar)
             .disabled(model.current == nil)
+            CIFooter()
         }
         // The handle sets the width. In this AppKit-hosted window the split view honours only the
         // content's own frame (it ignores `ideal` and squeezes below `min`), so the frame carries it.
