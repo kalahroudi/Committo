@@ -146,11 +146,12 @@ public struct GitRepository: Identifiable, Hashable, Codable, Sendable {
     public func fileContent(_ path: String, at rev: String = "HEAD") async throws -> String { try await git(["show", "\(rev):\(path)"]) }
 
     // MARK: Writing
-    public func stage(_ paths: [String]) async throws { try await git(["add", "--"] + paths) }
+    public func stage(_ paths: [String]) async throws { try await onPaths(["add", "-A"], paths) }
     public func stageAll() async throws { try await git(["add", "-A"]) }
-    public func unstage(_ paths: [String]) async throws { try await git(["restore", "--staged", "--"] + paths) }
+    /// `reset` rather than `restore --staged`, which needs a commit to exist.
+    public func unstage(_ paths: [String]) async throws { try await onPaths(["reset", "-q"], paths) }
     public func discard(_ paths: [String], untracked: Bool = false) async throws {
-        if untracked { try await git(["clean", "-f", "--"] + paths) } else { try await git(["restore", "--"] + paths) }
+        try await onPaths(untracked ? ["clean", "-f"] : ["restore"], paths)
     }
     /// Applies a patch to the index (or the work tree), or reverse-applies it to unstage or discard.
     /// Context lines are verified, so a patch never lands in the wrong place; `zeroContext` is only for `-U0` diffs.

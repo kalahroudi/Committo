@@ -13,9 +13,10 @@ struct HistoryView: View {
     @State private var content: String
     @State private var contentMode: HistoryFilter.ContentMode
     @State private var namePrompt: NameTarget?
-    @State private var rebaseBase: Commit?
+    @State var rebase: RebaseRequest?
+    @FocusState private var listFocused: Bool
     /// ⌘/⇧-click multi-selection for cherry-pick / revert of several commits (`MultiPickSheet.swift`).
-    @State private var picked = CommitSelection()
+    @State var picked = CommitSelection()
 
     enum NameTarget: Identifiable { case tag(Commit)
         var id: String { switch self { case .tag(let c): "t\(c.hash)" } } }
@@ -43,7 +44,7 @@ struct HistoryView: View {
             VStack(spacing: 0) {
                 filterBar
                 list
-                if picked.count > 1 { MultiSelectionBar(commits: pickedCommits) { picked.clear() } }
+                if picked.count > 1 { MultiSelectionBar(commits: pickedCommits, clear: { picked.clear() }, more: { selectionMenu() }) }
             }
         } detail: {
             detail
@@ -68,7 +69,7 @@ struct HistoryView: View {
                 model.perform("Tagging", key: "tag", success: "Tagged \(n)") { try await $0.tag(n, at: c.hash) } }
             }
         }
-        .sheet(item: $rebaseBase) { c in RebaseSheet(base: c.hash, baseSubject: c.subject) }
+        .sheet(item: $rebase) { RebaseSheet(request: $0) }
     }
 
     var scopeLabel: String {
@@ -164,7 +165,7 @@ struct HistoryView: View {
         } else {
             // Start the next page while ~100 rows are still ahead, so scrolling rarely reaches the loading row.
             let trigger = rows[max(rows.count - 100, 0)].id
-            ScrollView {
+            ScrollViewReader { scroller in ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(rows) { row in
                         let isSelected = selected?.id == row.id || picked.contains(row.commit.hash)
@@ -177,7 +178,8 @@ struct HistoryView: View {
                                 .fill(isSelected ? Theme.accent.opacity(0.18) : .clear)
                                 .padding(.horizontal, 4).padding(.vertical, 1)
                         }
-                        .contentShape(Rectangle()).onTapGesture { picked.click(row.commit.hash, in: rows.map(\.commit.hash)); selected = row }
+                        .contentShape(Rectangle()).onTapGesture { picked.click(row.commit.hash, in: rows.map(\.commit.hash)); selected = row; listFocused = true }
+                        .id(row.id)
                         .contextMenu { menu(row.commit) }
                         .onAppear { history.lastShown = row.id; if row.id == trigger { history.loadMore() } }
                     }
@@ -190,9 +192,25 @@ struct HistoryView: View {
                     }
                 }
             }
+            .focusable().focused($listFocused).focusEffectDisabled()
+            .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                move(press.key == .upArrow ? -1 : 1, extend: press.modifiers.contains(.shift), in: rows, scroller)
+                return .handled
+            }
+            .onKeyPress(.escape) { picked.clear(); selected = nil; return .handled }
+            .onCopyCommand { picked.hashes.isEmpty ? [] : [NSItemProvider(object: picked.hashes.joined(separator: "\n") as NSString)] }
+            }
             .opacity(history.loadingFirst ? 0.55 : 1)
             .animation(.easeOut(duration: 0.15), value: history.loadingFirst)
         }
+    }
+
+    /// ↑ / ↓ move the selection; with ⇧ they grow it, like any list.
+    func move(_ by: Int, extend: Bool, in rows: [GraphRow], _ scroller: ScrollViewProxy) {
+        let order = rows.map(\.commit.hash)
+        guard let next = picked.move(by, extend: extend, in: order), let row = rows.first(where: { $0.commit.hash == next }) else { return }
+        selected = row
+        scroller.scrollTo(row.id)
     }
 
     var pickedCommits: [Commit] { history.rows.map(\.commit).filter { picked.contains($0.hash) } }
@@ -203,14 +221,12 @@ struct HistoryView: View {
     }
 
     @ViewBuilder func menu(_ c: Commit) -> some View {
-        if picked.count > 1 && picked.contains(c.hash) {
-            let n = picked.count
-            Button("Cherry-pick \(n) commits…", systemImage: "arrow.down.right.and.arrow.up.left") { model.multiPick = MultiPickRequest(commits: pickedCommits, kind: .cherryPick) }
-                .disabled(model.inProgress != nil)
-            Button("Revert \(n) commits…", systemImage: "arrow.uturn.left") { model.multiPick = MultiPickRequest(commits: pickedCommits, kind: .revert) }
-                .disabled(model.inProgress != nil)
-            Divider()
-        }
+        // Right-clicking inside a selection acts on all of it.
+        if picked.count > 1 && picked.contains(c.hash) { selectionMenu() } else { commitMenu(c) }
+    }
+
+    @ViewBuilder func commitMenu(_ c: Commit) -> some View {
+        Button("Check out this commit", systemImage: "arrow.right.circle") { model.checkoutDetached(c.hash, label: c.shortHash) }
         Button("Copy hash", systemImage: "number") { model.copyToPasteboard(c.hash) }
         Button("Copy message", systemImage: "text.quote") { model.copyToPasteboard(c.subject) }
         Divider()
@@ -225,6 +241,7 @@ struct HistoryView: View {
             Button("Bundle of every branch and tag…") { model.exportBundle() }
         }
         Divider()
+        tagMenus(c)
         // Every branch pointing here gets its full menu.
         ForEach(branchesAt(c)) { b in
             Menu(b.name, systemImage: b.isRemote ? "cloud" : "arrow.triangle.branch") { BranchMenuItems(model: model, branch: b) }
@@ -248,7 +265,10 @@ struct HistoryView: View {
             Button("Fixup in the commit composer…", systemImage: "square.and.pencil") { composeFor(c, squash: false) }
             Button("Squash commit in the commit composer…", systemImage: "square.stack") { composeFor(c, squash: true) }
         }.help(model.status.stagedTotal == 0 ? "Stage the changes that belong in this commit first" : "Make a commit that rebase --autosquash folds into this one")
-        Button("Interactive rebase from here…", systemImage: "list.number") { rebaseBase = c }.disabled(model.inProgress != nil || !model.status.isClean)
+        rewriteItem("Edit commit message…", "pencil", .reword, [c])
+        rewriteItem("Squash into parent…", "square.stack", .squash, [c])
+        rewriteItem("Drop commit…", "trash", .drop, [c])
+        Button("Interactive rebase from here…", systemImage: "list.number") { rebase = RebaseRequest(base: c.hash, baseSubject: c.subject) }.disabled(!canRewrite)
         Menu("Patch", systemImage: "doc.plaintext") {
             Button("Copy as patch", systemImage: "doc.on.doc") { model.perform("Exporting patch", key: "patch:\(c.hash)", success: "Patch copied") { r in let p = try await r.exportPatch(c.hash); await MainActor.run { model.copyToPasteboard(p) } } }
             Button("Save as patch file…", systemImage: "square.and.arrow.down") { model.savePatches([c.hash]) }

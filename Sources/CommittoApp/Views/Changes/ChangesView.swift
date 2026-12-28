@@ -3,17 +3,18 @@ import CommittoCore
 
 struct ChangesView: View {
     @Environment(AppModel.self) var model
-    @State private var selection = Set<String>()
+    @State var selection = Set<String>()
     /// The one selected change, whose diff is shown; nil when none or several are selected.
     private var selected: FileChange? { let c = selectedChanges; return c.count == 1 ? c.first : nil }
-    private var selectedChanges: [FileChange] { model.status.changes.filter { selection.contains($0.id) } }
+    private var selectedChanges: [FileChange] { changes(selection) }
     /// Paths git can stash among `changes` (conflicted files can't be).
     private func stashable(_ changes: [FileChange]) -> [String] {
         Array(Set(changes.filter { $0.kind != .conflicted }.map(\.path))).sorted()
     }
     @State private var diff: FileDiff?
     @State private var loadingDiff = false
-    @State private var confirmDiscard: FileChange?
+    @State var discarding: [FileChange]?
+    @State var deleting: [String]?
     @State private var restoring: Stash?
     @State private var dropping: Stash?
     @AppStorage("changesAsTree") private var asTree = false
@@ -42,6 +43,9 @@ struct ChangesView: View {
                             fileSection("Changes", model.status.unstaged.filter { $0.kind != .conflicted }, staged: false, total: model.status.unstagedTotal - model.status.conflictedTotal)
                             stashSection
                         }.listStyle(.inset).scrollContentBackground(.hidden)
+                        .contextMenu(forSelectionType: String.self, menu: { changeMenu($0) }, primaryAction: { primary($0) })
+                        .onKeyPress(.space) { primary(selection); return .handled }
+                        .onDeleteKey { askDiscard(selectedChanges) }
                     }
                 }.frame(maxHeight: .infinity)
                 CommitComposerView()
@@ -69,35 +73,49 @@ struct ChangesView: View {
         } message: { _ in Text("Its changes are not restored. This can't be undone from the app.") }
         .task(id: "\(selected?.id ?? "")#\(model.statusVersion)") { await load() }
         .onChange(of: selected?.path, initial: true) { _, p in model.selectedFile = p }
-        .confirmationDialog("Discard changes to \(confirmDiscard.map { ($0.path as NSString).lastPathComponent } ?? "")?",
-                            isPresented: Binding(get: { confirmDiscard != nil }, set: { if !$0 { confirmDiscard = nil } }), titleVisibility: .visible) {
-            Button("Discard", role: .destructive) {
-                if let f = confirmDiscard { model.perform("Discarding \((f.path as NSString).lastPathComponent)", key: "discard:\(f.path)") { try await $0.discard([f.path], untracked: f.kind == .untracked) } }
-            }
-        } message: { Text(confirmDiscard?.kind == .untracked ? "The new file is deleted from disk." : "Your edits to this file are lost. This can't be undone.") }
+        .confirmationDialog(discarding.map(discardTitle) ?? "", isPresented: Binding(get: { discarding != nil }, set: { if !$0 { discarding = nil } }),
+                            titleVisibility: .visible, presenting: discarding) { t in
+            Button("Discard", role: .destructive) { model.discard(t) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text(discardMessage($0)) }
+        .confirmationDialog("Delete \(AppModel.files(deleting?.count ?? 0))?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { paths in
+            Button("Delete", role: .destructive) { model.deleteFiles(paths) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("They are removed from disk and the deletions are staged. Each is saved first; Undo brings them back.") }
     }
 
     var selectionDetail: some View {
         let changes = selectedChanges
-        let toStage = changes.filter { !$0.staged && $0.kind != .conflicted }.map(\.path)
-        let toUnstage = changes.filter(\.staged).map(\.path)
+        let toStage = changes.filter { !$0.staged && $0.kind != .conflicted }
+        let toUnstage = changes.filter(\.staged)
         let toStash = stashable(changes)
+        let conflicts = changes.filter { $0.kind == .conflicted }.map(\.path)
         return VStack(spacing: 14) {
             Image(systemName: "checklist").font(.system(size: 34, weight: .light)).foregroundStyle(.secondary)
             Text("\(changes.count) files selected").font(.headline)
             HStack(spacing: 10) {
-                if !toStash.isEmpty {
-                    ActionButton(title: "Stash \(toStash.count)…", symbol: "tray.and.arrow.down", key: "stash", help: "Stash the selected files", prominent: true) { model.openStash(toStash) }
-                }
                 if !toStage.isEmpty {
-                    ActionButton(title: "Stage \(toStage.count)", symbol: "plus.circle", key: "stage-selected") {
-                        model.perform("Staging", key: "stage-selected") { try await $0.stage(toStage) } }
+                    ActionButton(title: "Stage \(toStage.count)", symbol: "plus.circle", key: "stage-selected", prominent: true) { model.stage(toStage) }
                 }
                 if !toUnstage.isEmpty {
-                    ActionButton(title: "Unstage \(toUnstage.count)", symbol: "minus.circle", key: "unstage-selected") {
-                        model.perform("Unstaging", key: "unstage-selected") { try await $0.unstage(toUnstage) } }
+                    ActionButton(title: "Unstage \(toUnstage.count)", symbol: "minus.circle", key: "unstage-selected") { model.unstage(toUnstage) }
+                }
+                if !toStash.isEmpty {
+                    ActionButton(title: "Stash \(toStash.count)…", symbol: "tray.and.arrow.down", key: "stash", help: "Stash the selected files") { model.openStash(toStash) }
                 }
             }
+            HStack(spacing: 10) {
+                if !toStash.isEmpty {
+                    ActionButton(title: "Discard…", symbol: "arrow.uturn.backward", key: "discard", help: "Throw away the changes in the selected files (⌫)") { askDiscard(changes) }
+                    Menu("Ignore", systemImage: "eye.slash") { ignoreMenu(changes.filter { $0.kind != .conflicted }) }.fixedSize()
+                }
+                if !conflicts.isEmpty {
+                    ActionButton(title: "Use Mine", symbol: "arrow.left.circle", key: "resolve-selected") { model.resolve(conflicts, using: .ours) }
+                    ActionButton(title: "Use Theirs", symbol: "arrow.right.circle", key: "resolve-selected") { model.resolve(conflicts, using: .theirs) }
+                }
+            }
+            Text("Space stages or unstages · ⌫ discards · right-click for more").font(.caption).foregroundStyle(.tertiary)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -155,22 +173,10 @@ struct ChangesView: View {
                             model.perform("Using my version of \((f.path as NSString).lastPathComponent)", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .ours) } }
                         RowAction(symbol: "arrow.right.circle", help: "Use their version (theirs)", key: "resolve:\(f.path)") {
                             model.perform("Using their version of \((f.path as NSString).lastPathComponent)", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .theirs) } }
-                    }.tag(f.id).contextMenu { conflictMenu(f) }
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { model.openMergeEditor(f.path) })
+                    }.tag(f.id)
                 }
             } header: { Text("Conflicts · \(conflicts.count)").foregroundStyle(.orange) }
         }
-    }
-
-    @ViewBuilder func conflictMenu(_ f: FileChange) -> some View {
-        Button("Resolve…", systemImage: "arrow.triangle.merge") { model.openMergeEditor(f.path) }
-        Divider()
-        Button("Use my version", systemImage: "arrow.left.circle") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .ours) } }
-        Button("Use their version", systemImage: "arrow.right.circle") { model.perform("Resolving", key: "resolve:\(f.path)") { try await $0.resolve(f.path, using: .theirs) } }
-        Button("Mark as resolved", systemImage: "checkmark.circle") { model.perform("Marking resolved", key: "resolve:\(f.path)") { try await $0.markResolved(f.path) } }
-        Divider()
-        Button("Open in external merge tool", systemImage: "arrow.up.forward.app") { model.openExternalMergeTool(f.path) }
-        Button("Open in editor", systemImage: "square.and.pencil") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
     }
 
     func fileName(_ f: FileChange) -> some View {
@@ -213,40 +219,17 @@ struct ChangesView: View {
                             model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) }
                         }
                     }.padding(.leading, CGFloat(row.depth) * 14).tag(f.id)
-                    .contextMenu {
-                        if selection.count > 1 && selection.contains(f.id) {
-                            let paths = stashable(selectedChanges)
-                            Button("Stash \(paths.count) selected files…", systemImage: "tray.and.arrow.down") { model.openStash(paths) }
-                            Divider()
-                        } else {
-                            Button("Stash this file…", systemImage: "tray.and.arrow.down") { model.openStash([f.path]) }
-                        }
-                        Button(staged ? "Unstage" : "Stage") { model.perform(staged ? "Unstaging" : "Staging", key: "stage:\(f.path)") { staged ? try await $0.unstage([f.path]) : try await $0.stage([f.path]) } }
-                        if !staged { Button("Discard changes…", role: .destructive) { confirmDiscard = f } }
-                        if model.resolvedConflicts.contains(f.path) {
-                            Button("Undo resolution", systemImage: "arrow.uturn.backward") { model.undoResolution(f.path) }
-                        }
-                        Button("Ignore", systemImage: "eye.slash") { model.perform("Ignoring", key: "ignore:\(f.path)") { try $0.gitignoreAdd(f.path) } }
-                        if f.kind != .untracked && f.kind != .deleted {
-                            Button("Rename or move…", systemImage: "pencil.and.list.clipboard") { model.fileAction = .move(f.path) }
-                            Button("Delete…", systemImage: "trash") { model.fileAction = .delete(f.path) }
-                        }
-                        Divider()
-                        Button("Show file history…", systemImage: "clock.arrow.circlepath") { model.showFileHistory(f.path) }.disabled(f.kind == .untracked)
-                        Button("Blame…", systemImage: "person.text.rectangle") { model.showFileHistory(f.path, tab: .blame) }.disabled(f.kind == .untracked || f.kind == .deleted)
-                        Divider()
-                        Button("Open in editor", systemImage: "square.and.pencil") { if let r = model.current { model.openEditor(r.url.appendingPathComponent(f.path)) } }
-                        Button("Reveal in Finder", systemImage: "folder") { if let r = model.current { model.reveal(r.url.appendingPathComponent(f.path)) } }
-                        Button("Copy path", systemImage: "doc.on.doc") { model.copyToPasteboard(f.path) }
-                    }
-                    } else { folderRow(row, staged: staged) }
+                    } else { folderRow(row, staged: staged).tag(Self.folderTag(row.node.path, staged: staged)) }
                 }
             } header: {
                 HStack { Text("\(title) · \(total.formatted())")
                     Spacer()
                     let key = staged ? "unstage-all" : "stage-all"
                     if model.ops.isRunning(key) { ProgressView().controlSize(.mini) }
-                    if !staged { RowAction(symbol: "xmark.bin", help: "Clean untracked files…", key: "clean") { model.showClean = true } }
+                    if !staged {
+                        if !model.status.isTruncated { RowAction(symbol: "arrow.uturn.backward", help: "Discard all unstaged changes…", key: "discard") { askDiscard(files) } }
+                        RowAction(symbol: "xmark.bin", help: "Clean untracked files…", key: "clean") { model.showClean = true }
+                    }
                     Button(staged ? "Unstage all" : "Stage all") {
                         if staged { model.perform("Unstaging all", key: key) { try await $0.unstage(["."]) } } else { model.stageAllWithProgress() }
                     }.buttonStyle(.link).font(.caption).disabled(model.ops.isRunning(key)) }

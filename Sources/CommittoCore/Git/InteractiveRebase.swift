@@ -71,6 +71,25 @@ public enum InteractiveRebase {
     }
 
     /// Moves `fixup! x` / `squash! x` commits directly after the commit whose subject (or hash prefix) is `x`, and sets their action.
+    /// Folds `hashes` into the oldest of them (plan order, oldest first), pulling them up next to it.
+    public static func squashing(_ hashes: Set<String>, in steps: [RebaseStep]) -> [RebaseStep] {
+        let chosen = steps.filter { hashes.contains($0.hash) }
+        guard chosen.count > 1, let at = steps.firstIndex(where: { hashes.contains($0.hash) }) else { return steps }
+        var out = steps.filter { !hashes.contains($0.hash) }
+        out.insert(contentsOf: chosen.enumerated().map { i, s in var s = s; s.action = i == 0 ? .pick : .squash; return s }, at: at)
+        return out
+    }
+
+    /// Sets `action` on `hashes`; a reword starts from the subject, ready to edit.
+    public static func setting(_ action: RebaseAction, on hashes: Set<String>, in steps: [RebaseStep]) -> [RebaseStep] {
+        steps.map { s in
+            guard hashes.contains(s.hash) else { return s }
+            var s = s; s.action = action
+            if action == .reword, s.message == nil { s.message = s.subject }
+            return s
+        }
+    }
+
     public static func autosquash(_ steps: [RebaseStep]) -> [RebaseStep] {
         func marker(_ subject: String) -> (prefix: String, action: RebaseAction)? {
             if subject.hasPrefix("fixup! ") { return ("fixup! ", .fixup) }

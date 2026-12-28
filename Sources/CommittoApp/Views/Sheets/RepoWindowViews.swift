@@ -240,6 +240,9 @@ struct ShortcutGroup: Identifiable {
             ShortcutGroup(title: "Changes and branches", items: [
                 .init(keys: "⌘↩", title: "Commit (in the message box)"),
                 .init(keys: "⇧⌘B", title: "New branch (Branches)"),
+                .init(keys: "Space", title: "Stage or unstage the selected files"),
+                .init(keys: "⌫", title: "Discard changes, or delete the selected branches, tags or stashes"),
+                .init(keys: "↩", title: "Switch to the selected branch"),
             ]),
             ShortcutGroup(title: "Merge", items: [
                 .init(keys: "1 … 4", title: "Pick a merge strategy (merge sheet)"),
@@ -251,7 +254,9 @@ struct ShortcutGroup: Identifiable {
                 .init(keys: "↑  ↓", title: "Move through the palette and switcher"),
                 .init(keys: "↩", title: "Run or confirm"),
                 .init(keys: "Esc", title: "Close or cancel"),
-                .init(keys: "⌘-click  ⇧-click", title: "Select several commits (History)"),
+                .init(keys: "⌘-click  ⇧-click", title: "Select several files, branches or commits"),
+                .init(keys: "↑  ↓  ⇧↑  ⇧↓", title: "Move or extend the selection (History)"),
+                .init(keys: "⌘C", title: "Copy the selected commit hashes (History)"),
             ]),
         ]
     }

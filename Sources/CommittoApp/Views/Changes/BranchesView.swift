@@ -6,19 +6,23 @@ struct BranchesView: View {
     @Environment(AppModel.self) var model
     enum Prompt: Identifiable { case newBranch, newTag, stashBranch(Stash)
         var id: String { switch self { case .newBranch: "new"; case .newTag: "tag"; case .stashBranch(let s): "stash-\(s.id)" } } }
-    enum Confirm: Identifiable { case dropStash(Stash), deleteTag(Tag)
-        var id: String { switch self { case .dropStash(let s): s.id; case .deleteTag(let t): "t-\(t.id)" } } }
+    enum Confirm: Identifiable { case dropStashes([Stash]), deleteBranches([String])
+        var id: String { switch self { case .dropStashes(let s): s.map(\.id).joined(); case .deleteBranches(let n): n.joined() } } }
     @State private var prompt: Prompt?
     @State private var confirm: Confirm?
     @State private var dropTarget: String?
     @State private var filter = ""
-    /// What the details column shows: a branch (`b:` + full ref name) or a stash (its hash).
-    @State private var selectedStash: String?
-    var shownStash: Stash? { selectedStash.flatMap { h in model.stashes.first { $0.hash == h } } }
-    var shownBranch: Branch? {
-        guard let s = selectedStash, s.hasPrefix("b:") else { return nil }
-        return model.branches.first { $0.id == String(s.dropFirst(2)) }
-    }
+    /// Selected rows: a branch (`b:` + full ref name), a tag (`t:` + name) or a stash (its hash). One shows in the details column.
+    @State private var selection = Set<String>()
+    var single: String? { selection.count == 1 ? selection.first : nil }
+    var shownStash: Stash? { single.flatMap { h in model.stashes.first { $0.hash == h } } }
+    var shownBranch: Branch? { selectedBranches.count == 1 && single != nil ? selectedBranches.first : nil }
+    var shownTag: Tag? { single == nil ? nil : selectedTags.first }
+    var selectedBranches: [Branch] { model.branches.filter { selection.contains("b:" + $0.id) } }
+    var selectedTags: [Tag] { model.tags.filter { selection.contains("t:" + $0.name) } }
+    var selectedStashes: [Stash] { model.stashes.filter { selection.contains($0.hash) } }
+    /// Local branches that can be deleted (not the one you're on).
+    var deletable: [String] { selectedBranches.filter { !$0.isRemote && !$0.isCurrent }.map(\.name) }
 
     func matches(_ b: Branch) -> Bool { filter.isEmpty || b.name.localizedCaseInsensitiveContains(filter) }
 
@@ -47,9 +51,13 @@ struct BranchesView: View {
             }
         } detail: {
             if let s = shownStash {
-                StashDetail(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStash(s) }, onClose: { selectedStash = nil })
+                StashDetail(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStashes([s]) }, onClose: { selection = [] })
             } else if let b = shownBranch {
                 BranchDetail(branch: b, menu: { BranchMenuItems(model: model, branch: b) }, onSwitch: { checkout(b) })
+            } else if let t = shownTag {
+                CommitDetailLoader(rev: "refs/tags/\(t.name)").id(t.name)
+            } else if selection.count > 1 {
+                batchPanel
             } else {
                 EmptyState(symbol: "arrow.triangle.branch", title: "Select a branch or stash", message: "See where it points, how it compares with its upstream, and what its last commit changed.")
             }
@@ -68,25 +76,49 @@ struct BranchesView: View {
         }
         .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible, presenting: confirm) { c in
             switch c {
-            case .dropStash(let s):
-                Button("Drop stash", role: .destructive) { if selectedStash == s.hash { selectedStash = nil }; model.dropStash(s) }
-            case .deleteTag(let t):
-                Button("Delete tag \(t.name)", role: .destructive) { model.perform("Deleting tag", key: "tag:\(t.name)") { try await $0.deleteTag(t.name) } }
+            case .dropStashes(let s):
+                Button(s.count == 1 ? "Drop stash" : "Drop \(s.count) stashes", role: .destructive) {
+                    selection.subtract(s.map(\.hash)); if s.count == 1 { model.dropStash(s[0]) } else { model.dropStashes(s) } }
+            case .deleteBranches(let names):
+                Button(names.count == 1 ? "Delete \(names[0])" : "Delete \(names.count) branches", role: .destructive) { selection = []; model.deleteBranches(names) }
             }
         } message: { c in
             switch c {
-            case .dropStash(let s): Text("“\(s.message)” and its \(s.fileCount.map { "\($0) " } ?? "")changed files are deleted (recoverable only with git fsck).")
-            case .deleteTag: Text("Deletes the local tag only.")
+            case .dropStashes(let s): Text(s.count == 1 ? "“\(s[0].message)” and its changed files are deleted (recoverable only with git fsck)." : "Their changes are deleted (recoverable only with git fsck).")
+            case .deleteBranches(let n): Text("\(n.joined(separator: ", "))\nUnmerged branches are kept unless you ask again. Each tip is kept for 30 days.")
             }
         }
     }
 
     var confirmTitle: String {
-        switch confirm { case .dropStash: "Drop this stash?"; case .deleteTag(let t): "Delete tag \(t.name)?"; case nil: "" }
+        switch confirm { case .dropStashes(let s): s.count == 1 ? "Drop this stash?" : "Drop \(s.count) stashes?"; case .deleteBranches(let n): n.count == 1 ? "Delete branch \(n[0])?" : "Delete \(n.count) branches?"; case nil: "" }
+    }
+
+    /// ⌫ on the list: the same confirmations as the menus.
+    func deleteSelection() {
+        if !selectedStashes.isEmpty { confirm = .dropStashes(selectedStashes) }
+        else if !selectedTags.isEmpty { model.tagsToDelete = selectedTags }
+        else if selectedBranches.count == 1, let b = selectedBranches.first, !b.isCurrent { model.branchToDelete = b }
+        else if !deletable.isEmpty { confirm = .deleteBranches(deletable) }
+    }
+
+    @ViewBuilder var batchPanel: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "checklist").font(.system(size: 34, weight: .light)).foregroundStyle(.secondary)
+            Text("\(selection.count) selected").font(.headline)
+            HStack(spacing: 10) {
+                if !deletable.isEmpty { Button("Delete \(deletable.count) branch\(deletable.count == 1 ? "" : "es")…", systemImage: "trash") { confirm = .deleteBranches(deletable) } }
+                if selectedTags.count > 1 {
+                    ForEach(model.remotes) { r in Button("Push \(selectedTags.count) tags to \(r.name)", systemImage: "arrow.up.to.line") { model.pushTags(selectedTags, to: r.name) } }
+                    Button("Delete \(selectedTags.count) tags…", systemImage: "trash") { model.tagsToDelete = selectedTags }
+                }
+                if selectedStashes.count > 1 { Button("Drop \(selectedStashes.count) stashes…", systemImage: "trash") { confirm = .dropStashes(selectedStashes) } }
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     var list: some View {
-        List(selection: $selectedStash) {
+        List(selection: $selection) {
             SwiftUI.Section { ForEach(model.branches.filter { !$0.isRemote && matches($0) }) { branchRow($0) } }
                 header: { HStack { Text("Local"); Spacer(); RepoToolsMenu(); GitFlowMenu() } }
             let remote = model.branches.filter { $0.isRemote && matches($0) && !$0.name.hasSuffix("/HEAD") }
@@ -94,7 +126,8 @@ struct BranchesView: View {
             if !model.stashes.isEmpty {
                 SwiftUI.Section {
                     ForEach(model.stashes) { s in
-                        StashRow(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: { confirm = .dropStash(s) }).tag(s.hash)
+                        StashRow(stash: s, onBranch: { prompt = .stashBranch(s) }, onDrop: {
+                            confirm = .dropStashes(selection.contains(s.hash) && selectedStashes.count > 1 ? selectedStashes : [s]) }).tag(s.hash)
                     }
                 } header: {
                     HStack { Text("Stashes"); Spacer(); Button("Stash changes…", systemImage: "tray.and.arrow.down") { model.showStash = true }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Stash changes…").disabled(model.status.isClean) }
@@ -104,11 +137,14 @@ struct BranchesView: View {
             SwiftUI.Section {
                 ForEach(model.tags.prefix(50)) { t in
                     HStack { Image(systemName: "tag").foregroundStyle(.orange); Text(t.name); Spacer(); Text(t.date.relative).font(.caption).foregroundStyle(.secondary) }
+                        .contentShape(Rectangle())
+                        .tag("t:" + t.name)
+                        .onTapGesture(count: 2) { model.checkoutDetached("refs/tags/\(t.name)", label: t.name) }
                         .contextMenu {
-                            Button("Push tag", systemImage: "arrow.up.to.line") { model.perform("Pushing tag \(t.name)", key: "tag:\(t.name)", success: "Pushed \(t.name)") { try await $0.pushTag(t.name) } }
-                            Button("Move…", systemImage: "arrow.right.to.line") { model.tagSheet = TagSheetRequest(mode: .move(t)) }
-                            Button("Copy name", systemImage: "doc.on.doc") { model.copyToPasteboard(t.name) }
-                            Divider(); Button("Delete…", role: .destructive) { confirm = .deleteTag(t) }
+                            if selection.contains("t:" + t.name) && selectedTags.count > 1 {
+                                ForEach(model.remotes) { r in Button("Push \(selectedTags.count) tags to \(r.name)", systemImage: "arrow.up.to.line") { model.pushTags(selectedTags, to: r.name) } }
+                                Button("Delete \(selectedTags.count) tags…", systemImage: "trash", role: .destructive) { model.tagsToDelete = selectedTags }
+                            } else { TagMenuItems(model: model, tag: t) }
                         }
                 }
             } header: { HStack { Text("Tags"); Spacer(); Button("Releases…", systemImage: "shippingbox") { model.showReleases = true }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Tag timeline and release draft"); Button("New tag…", systemImage: "tag") { model.tagSheet = TagSheetRequest(mode: .create) }.buttonStyle(.borderless).labelStyle(.iconOnly).help("New tag…") } }
@@ -116,6 +152,8 @@ struct BranchesView: View {
             SubmodulesSection()
             LFSSection()
         }
+        .onDeleteKey { deleteSelection() }
+        .onKeyPress(.return) { guard let b = shownBranch else { return .ignored }; checkout(b); return .handled }
     }
 
     func branchRow(_ b: Branch) -> some View {
@@ -134,7 +172,12 @@ struct BranchesView: View {
         .tag("b:" + b.id)
         // Double-click switches, like every desktop git client.
         .onTapGesture(count: 2) { checkout(b) }
-        .contextMenu { BranchMenuItems(model: model, branch: b) }
+        .contextMenu {
+            if selection.contains("b:" + b.id) && selectedBranches.count > 1 {
+                if !deletable.isEmpty { Button("Delete \(deletable.count) branch\(deletable.count == 1 ? "" : "es")…", systemImage: "trash", role: .destructive) { confirm = .deleteBranches(deletable) } }
+                Button("Copy \(selectedBranches.count) names", systemImage: "doc.on.doc") { model.copyToPasteboard(selectedBranches.map(\.name).joined(separator: "\n")) }
+            } else { BranchMenuItems(model: model, branch: b) }
+        }
         // Drag a branch onto another (the current one or any local branch) to choose merge or rebase.
         .draggable(b.name)
         .dropDestination(for: String.self, action: { names, _ in

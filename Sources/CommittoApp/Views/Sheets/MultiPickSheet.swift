@@ -7,15 +7,29 @@ import CommittoCore
 struct CommitSelection: Equatable {
     private(set) var hashes: [String] = []
     private var anchor: String?
+    private var cursor: String?
 
     var count: Int { hashes.count }
     func contains(_ h: String) -> Bool { hashes.contains(h) }
-    mutating func clear() { hashes = []; anchor = nil }
+    mutating func clear() { hashes = []; anchor = nil; cursor = nil }
+
+    /// Arrow keys: moves the cursor `by` rows from where it is, extending from the anchor with ⇧. Returns the new cursor.
+    mutating func move(_ by: Int, extend: Bool, in order: [String]) -> String? {
+        guard !order.isEmpty else { return nil }
+        let from = cursor.flatMap { order.firstIndex(of: $0) }
+        let i = from.map { min(max($0 + by, 0), order.count - 1) } ?? 0
+        let next = order[i]
+        if extend, let a = anchor, let j = order.firstIndex(of: a) { hashes = Array(order[min(i, j)...max(i, j)]) }
+        else { hashes = [next]; anchor = next }
+        cursor = next
+        return next
+    }
 
     /// Applies a click on `hash`, reading ⌘/⇧ from the current event. Returns true when it was a plain click.
     @discardableResult
     mutating func click(_ hash: String, in order: [String]) -> Bool {
         let flags = NSEvent.modifierFlags
+        cursor = hash
         if flags.contains(.shift), let a = anchor, let i = order.firstIndex(of: a), let j = order.firstIndex(of: hash) {
             let range = Set(order[min(i, j)...max(i, j)])
             hashes = order.filter { range.contains($0) || hashes.contains($0) }
@@ -32,10 +46,11 @@ struct CommitSelection: Equatable {
 }
 
 /// Shown under the History list while more than one commit is selected.
-struct MultiSelectionBar: View {
+struct MultiSelectionBar<More: View>: View {
     @Environment(AppModel.self) var model
     let commits: [Commit]
     let clear: () -> Void
+    @ViewBuilder var more: () -> More
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "checklist").foregroundStyle(Theme.accent)
@@ -48,6 +63,7 @@ struct MultiSelectionBar: View {
             ActionButton(title: "Revert…", symbol: "arrow.uturn.left", key: PickKind.revert.rawValue,
                          help: "Revert these commits on \(model.status.branch)", enabled: model.inProgress == nil, showTitle: false) {
                 model.multiPick = MultiPickRequest(commits: commits, kind: .revert) }
+            Menu { more() } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Squash, drop, compare, export…")
             Button("Clear selection", systemImage: "xmark.circle") { clear() }.buttonStyle(.borderless).labelStyle(.iconOnly).help("Clear selection")
         }.padding(.horizontal, 12).padding(.vertical, 6).background(.bar)
     }

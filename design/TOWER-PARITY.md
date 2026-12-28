@@ -63,21 +63,21 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Multiple windows / tabs | ✅ ⌘N or "Open in New Window"; ⌘T or the tab bar’s + for window tabs; each window or tab has its own repository, titled by name | — | — |
 | Clone | ✅ incl. LFS size prompt (on-demand clones), git-lfs install offer, and picking from your GitHub/GitLab repositories (all pages, search, HTTPS or SSH); depth, partial-clone filter, sparse folders, LFS now / on demand / chosen paths, shallow and parallel submodules with Retry failed | — | — |
 | Add existing folder / init | ✅ | — | — |
-| Status, stage, discard | ✅ incl. line/hunk staging; flat list or folder tree (single-child folders joined, stage or unstage a whole folder, remembered) | — | — |
+| Status, stage, discard | ✅ incl. line/hunk staging; flat list or folder tree (single-child folders joined, stage or unstage a whole folder, remembered); selection, folder and section actions from the right-click menu and keyboard (Space stages, ⌫ discards, double-click stages): stage, unstage, stash, discard (staged too; saved first, Undo), ignore file / extension / folder, stop tracking, delete, resolve conflicts, reveal, copy paths | — | — |
 | Commit, amend | ✅ commit composer: templates (`commit.template` + per-repo), co-author picker, signoff remembered per repo, message history with ↑ recall, subject/body hints, empty commit, amend keeping the message | — | — |
 | Signing | ✅ SSH key file, 1Password (op-ssh-sign), GPG; diagnosis, public key upload to GitHub/GitLab (SSH and GPG) | — | — |
 | Fetch / pull / push | ✅ incl. lease, pull strategies, push several branches at once (new and ahead branches ticked, behind and diverged ones listed but never forced); plain `--force` under Advanced, refused on protected branches | — | — |
-| History graph | ✅ paging and filters, content search (`-S` text / `-G` regex), filters remembered per repo | — | — |
+| History graph | ✅ paging and filters, content search (`-S` text / `-G` regex), filters remembered per repo; ↑ ↓ (⇧ extends), ⌘C copies hashes, check out a commit (detached) | — | — |
 | Commit details / diff | ✅ unified or side-by-side (changed span highlighted), image diff with side by side / swipe / onion skin, compare two branches (commits each lacks, files, merge from there) | none | — |
 | File history / blame | ✅ blame options: ignore whitespace, follow moved or copied lines, skip `.git-blame-ignore-revs` | — | — |
-| Branches | ✅ create/switch/rename/delete, remote tracking, switch sheet (carry / stash / discard with snapshot, per-file outcome and conflicts) on every switch path, detached-HEAD banner (save to branch, back to last branch), set/unset upstream, one right-click menu on every branch row and History branch label (new branch or tag from it, merge, rebase, reset, cherry-pick, push, pull, fetch, upstream, compare, create PR, rename, delete local or remote with restore) | none | — |
+| Branches | ✅ create/switch/rename/delete, remote tracking, switch sheet (carry / stash / discard with snapshot, per-file outcome and conflicts) on every switch path, detached-HEAD banner (save to branch, back to last branch), set/unset upstream, one right-click menu on every branch row and History branch label (new branch or tag from it, merge, rebase, reset, cherry-pick, push, pull, fetch, upstream, compare, create PR, rename, delete local or remote with restore); select several to delete (unmerged kept unless confirmed, Restore in the notice); ⌫ deletes, ↩ switches | none | — |
 | Merge / rebase | ✅ merge preview sheet: merge commit / fast-forward only / squash / rebase, before/after graph, files with result diff, conflicts with region counts, from Branches and History (menu, drag one branch onto another) and ⌘K; provider merges from the PR view with ruleset locks, the repository’s usual method and auto-merge | — | — |
 | Conflict resolution | ✅ banner, built-in 3-way merge editor (per-hunk choices, edit, AI suggestion, undo resolution), mine/theirs, mark resolved, external tool | — | — |
-| Interactive rebase | ✅ incl. fixup/squash commits from History and the composer | — | — |
+| Interactive rebase | ✅ incl. fixup/squash commits from History and the composer; one-step Edit message, Squash into parent / Squash selected, Drop from the commit menu | — | — |
 | Cherry-pick / revert | ✅ one or many (⌘/⇧-click in History), order, `-x`, no-commit, merge parent, conflicts to the banner, undo | — | — |
 | Reset / undo / reflog | ✅ undo history: go back several steps at once from the branch's reflog (local changes kept), Redo in the notice | — | — |
-| Stash | ✅ incl. stashing a single hunk or chosen lines from the diff (the rest stays; files with staged changes are refused) | — | — |
-| Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice) | — | — |
+| Stash | ✅ incl. stashing a single hunk or chosen lines from the diff (the rest stays; files with staged changes are refused); restore a single file from a stash; drop several | — | — |
+| Tags | ✅ create lightweight / annotated / signed (message field), push, delete, move (backup ref; pushed tags are rewritten with a lease after asking twice); check out, branch from, merge, show in History, push all, delete on a remote, several at once; same menu on History tag labels | — | — |
 | Remotes | ✅ list with fetch/push URLs; add / rename / remove (names the tracking branches affected) / change fetch or push URL, validated as you type; prune on fetch per remote; fetch one remote | — | — |
 | Submodules | ✅ Branches › Submodules: path, URL (flags a changed URL), recorded vs checked-out commit, modified / untracked / not-initialised badges; init + update recursively (per-submodule progress, failures listed with Retry), sync URLs, open in Committo, reveal in Finder; add a submodule (URL, folder, branch), remove one (names uncommitted or unpushed work first; history stays in .git/modules), toggle to keep submodules in step on pull and switch (`submodule.recurse`) | — | — |
 | Repo maintenance | ✅ gc, repack, prune, fsck from Branches › ⋯ and ⌘K with before/after size and plain-language findings; orphan branch (files kept or removed with a snapshot); sparse checkout and partial-clone filter for an existing repo; git notes, `.mailmap` and `.gitattributes`; export ZIP, patch, bundle | — | — |
@@ -91,6 +91,8 @@ M0, M1 and M1.5 are merged (PRs #1–#20). Highlights:
 | Patches | ✅ copy or save commits as patch files; apply a file or the clipboard with preview (files, commits, applies cleanly or with 3-way), to files, staged, or as commits (`git am`, stops on conflicts like a rebase) | — | — |
 | Bisect | ✅ guided bisect: start from History or ⌘K, banner with steps left, good / bad / skip, automatic run with a test command, an agent as the test (each step in a throwaway worktree), end returns to the start | — | — |
 | Shortcuts help | ✅ ⌘/ (Help menu, ⌘K): every shortcut, filterable | none | done |
+
+**Reachability rule:** an action counts only when it can be reached from the pane where a user looks for it (button, multi-selection, right-click or keyboard), not only from ⌘K or another pane.
 
 ## Backlog to close the gap (in order)
 
