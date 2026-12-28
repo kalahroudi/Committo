@@ -324,6 +324,10 @@ struct CommitDetailView: View {
         Button("Restore version before this commit…", systemImage: "clock.arrow.circlepath") {
             model.restoreFile = RestoreFileTarget(path: f.path, commit: c.hash + "^", label: "before \(c.shortHash)") }
             .disabled(f.header.contains("\nnew file mode") || c.parents.isEmpty)
+        if let url = model.current?.url.appendingPathComponent(f.path), FileManager.default.fileExists(atPath: url.path) {
+            Button("Open in editor", systemImage: "square.and.pencil") { model.openEditor(url) }
+            Button("Reveal in Finder", systemImage: "folder") { model.reveal(url) }
+        }
         Button("Copy path", systemImage: "doc.on.doc") { model.copyToPasteboard(f.path) }
     }
 }

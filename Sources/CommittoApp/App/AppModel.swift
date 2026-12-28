@@ -102,6 +102,8 @@ final class AppModel {
     /// Right-click branch menu (`Views/Changes/BranchMenu.swift`): naming sheet, delete and reset confirmations, PR head.
     var branchPrompt: BranchPrompt?
     var branchToDelete: Branch?
+    var tagsToDelete: [Tag] = []
+    var remoteTagToDelete: RemoteTag?
     var resetRequest: ResetRequest?
     var requestedPRHead: String?
     /// A commit message prepared by an operation (squash); the commit box takes it once.

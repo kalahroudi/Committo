@@ -79,6 +79,14 @@ struct StashDetail: View {
                                 Spacer()
                                 Text("+\(f.additions)").foregroundStyle(.green); Text("−\(f.deletions)").foregroundStyle(.red)
                             }.font(.caption).tag(f.path).help(f.path)
+                            .contextMenu {
+                                Button("Restore only this file", systemImage: "tray.and.arrow.up") {
+                                    // Untracked files live in the stash's third parent.
+                                    model.restoreFile = RestoreFileTarget(path: f.path, commit: stash.hasUntracked && f.isNewFile ? stash.hash + "^3" : stash.hash,
+                                                                          label: "stash “\(stash.message)”")
+                                }.disabled(f.header.contains("\ndeleted file mode"))
+                                Button("Copy path", systemImage: "doc.on.doc") { model.copyToPasteboard(f.path) }
+                            }
                         }.listStyle(.inset).frame(minWidth: 200, idealWidth: 240, maxWidth: 340)
                         Group {
                             if let f = files.first(where: { $0.path == selected }) { DiffView(diff: f.readOnly, staged: false) }
