@@ -262,6 +262,20 @@ struct BranchPresentations: ViewModifier {
                 let n = r.preview.leaving.count, pushed = r.preview.publishedLeaving
                 Text("\(n) commit\(n == 1 ? "" : "s") leave\(n == 1 ? "s" : "") the branch\(pushed > 0 ? ", \(pushed) of them already pushed" : ""). The current tip and uncommitted changes are backed up first.")
             }
+            .confirmationDialog(model.tagsToDelete.count == 1 ? "Delete tag \(model.tagsToDelete[0].name)?" : "Delete \(model.tagsToDelete.count) tags?",
+                                isPresented: Binding(get: { !model.tagsToDelete.isEmpty }, set: { if !$0 { model.tagsToDelete = [] } }),
+                                titleVisibility: .visible) {
+                let tags = model.tagsToDelete
+                Button("Delete", role: .destructive) { model.deleteTags(tags) }
+            } message: { Text("Deletes the local tag only; copies on a remote stay.") }
+            .confirmationDialog(model.remoteTagToDelete.map { "Delete tag \($0.name) on \($0.remote)?" } ?? "",
+                                isPresented: Binding(get: { model.remoteTagToDelete != nil }, set: { if !$0 { model.remoteTagToDelete = nil } }),
+                                titleVisibility: .visible, presenting: model.remoteTagToDelete) { t in
+                Button("Delete on \(t.remote)", role: .destructive) {
+                    model.perform("Deleting \(t.name) on \(t.remote)", key: "tags-delete", success: "\(t.name) is gone from \(t.remote)", cancellable: true) {
+                        try await $0.deleteRemoteTag(t.name, remote: t.remote) }
+                }
+            } message: { t in Text("Everyone using \(t.remote) loses the tag. Your local tag stays.") }
             .branchDropDialog(model)
     }
 }

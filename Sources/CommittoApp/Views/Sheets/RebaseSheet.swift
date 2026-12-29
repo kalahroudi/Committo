@@ -6,8 +6,9 @@ import CommittoCore
 struct RebaseSheet: View {
     @Environment(AppModel.self) var model
     @Environment(\.dismiss) var dismiss
-    let base: String
-    let baseSubject: String
+    let request: RebaseRequest
+    var base: String { request.base }
+    var baseSubject: String { request.baseSubject }
     @State private var plan: [RebaseStep] = []
     @State private var original: [String] = []
     @State private var loadError: String?
@@ -30,7 +31,7 @@ struct RebaseSheet: View {
             Text("Interactive rebase").font(.title3.weight(.semibold))
             Text("Rewrite the commits after \(String(base.prefix(7))) “\(baseSubject)”. Oldest at the top; drag rows to reorder.")
                 .font(.callout).foregroundStyle(.secondary)
-            if let loadError { Label(GitErrorExplainer.explain(message: loadError).title, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            if let loadError { Label(request.hashes.isSubset(of: original) ? GitErrorExplainer.explain(message: loadError).title : loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
             else if !loaded { LoadingState(title: "Reading commits…").frame(height: 200) }
             else {
                 List {
@@ -72,7 +73,11 @@ struct RebaseSheet: View {
         .padding(22).frame(width: 640)
         .task {
             guard let r = model.current else { return }
-            do { plan = try await r.rebasePlan(onto: base); original = plan.map(\.hash); loaded = true }
+            do {
+                let steps = try await r.rebasePlan(onto: base); original = steps.map(\.hash)
+                if request.hashes.isSubset(of: original) { plan = request.apply(steps); loaded = true }
+                else { loadError = "Those commits are not on the current branch. Switch to their branch first." }
+            }
             catch { loadError = error.localizedDescription }
         }
     }
